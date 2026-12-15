@@ -83,111 +83,119 @@ function sanitizarEValidarSimulacao(relatorio) {
   };
 }
 
-// ─── Utilitários de Criptografia de Dados Sensíveis (AES-GCM Web Crypto) ───────
-const APP_PEPPER = "pace_whealth_kdf_v2_9a8f4c2e";
-
-async function _gerarChaveCriptografia(userId = 'pace_default', versao = 1) {
-  const enc = new TextEncoder();
-  // v1: legado retrocompatível | v2+: derivação enriquecida com pepper
-  const rawKeyData = (versao === 1)
-    ? enc.encode(`pace_whealth_sec_${userId}`)
-    : enc.encode(`${APP_PEPPER}_${userId}_sec`);
-
-  const hash = await crypto.subtle.digest('SHA-256', rawKeyData);
-  return crypto.subtle.importKey(
-    'raw',
-    hash,
-    { name: 'AES-GCM' },
-    false,
-    ['encrypt', 'decrypt']
-  );
+// ─── Utilitários de Criptografia Server-Side (Edge Function crypto-payload) ──
+// Zero segredo ou pepper no navegador: toda derivacao de chave AES-256-GCM e
+// leitura retrocompativel (v1/v2 -> v3) ocorre exclusivamente no servidor.
+async function _invocarCryptoPayload(body) {
+  const client = (typeof window !== "undefined" && window.supabaseClient) ? window.supabaseClient : null;
+  if (!client || !client.functions || typeof client.functions.invoke !== "function") {
+    throw new Error("Serviço de criptografia do servidor indisponível.");
+  }
+  const { data, error } = await client.functions.invoke("crypto-payload", { body });
+  if (error) {
+    throw error;
+  }
+  if (data && data.error) {
+    throw new Error(data.error);
+  }
+  return data;
 }
 
 async function _criptografarPayload(payload, userId) {
-  if (!payload || typeof payload !== 'object') return payload;
-  const temWebCrypto = typeof crypto !== 'undefined' && crypto && crypto.subtle;
-  const contextoSeguro = (typeof window === 'undefined') ? true : (window.isSecureContext !== false);
+  if (!payload || typeof payload !== "object") return payload;
   try {
-    if (!temWebCrypto) {
-      throw new Error("Web Crypto API indisponível no ambiente atual.");
+    const resp = await _invocarCryptoPayload({
+      action: "encrypt",
+      ownerId: userId,
+      payload
+    });
+    const encrypted = resp && resp.encrypted;
+    if (
+      !encrypted ||
+      encrypted._encrypted !== true ||
+      typeof encrypted.ciphertext !== "string" ||
+      typeof encrypted.iv !== "string"
+    ) {
+      throw new Error("Resposta inválida do serviço de criptografia.");
     }
-    const key = await _gerarChaveCriptografia(userId, 2);
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    const jsonStr = JSON.stringify(payload);
-    const encData = new TextEncoder().encode(jsonStr);
-    const encryptedBuf = await crypto.subtle.encrypt(
-      { name: 'AES-GCM', iv },
-      key,
-      encData
-    );
-
-    const ciphertext = btoa(String.fromCharCode(...new Uint8Array(encryptedBuf)));
-    const ivBase64 = btoa(String.fromCharCode(...iv));
-
-    return {
-      _encrypted: true,
-      v: 2,
-      iv: ivBase64,
-      ciphertext: ciphertext
-    };
+    return encrypted;
   } catch (e) {
-    if (temWebCrypto && contextoSeguro) {
-      console.error("[_criptografarPayload] Falha crítica ao criptografar payload:", e);
-      throw new Error("Falha ao criptografar os dados da simulação. Salvamento bloqueado por segurança.");
-    }
-    console.warn("[_criptografarPayload] Web Crypto indisponível fora de contexto seguro:", e);
-    return payload;
+    console.error("[_criptografarPayload] Falha crítica ao criptografar payload no servidor:", e);
+    throw new Error("Falha ao criptografar os dados da simulação no servidor. Salvamento bloqueado por segurança.");
   }
 }
 
 async function _descriptografarPayload(payload, userId) {
-  if (!payload || typeof payload !== 'object' || !payload._encrypted || !payload.ciphertext) {
-    return payload; // Retrocompatibilidade: dados antigos não criptografados retornam intactos!
+  if (!payload || typeof payload !== "object" || !payload._encrypted || !payload.ciphertext) {
+    return payload; // Retrocompatibilidade: dados antigos não criptografados retornam intactos
   }
 
-  const tentarDescriptografar = async (versaoKey) => {
-    const key = await _gerarChaveCriptografia(userId, versaoKey);
-    const iv = Uint8Array.from(atob(payload.iv), c => c.charCodeAt(0));
-    const ciphertextBuf = Uint8Array.from(atob(payload.ciphertext), c => c.charCodeAt(0));
-
-    const decryptedBuf = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv },
-      key,
-      ciphertextBuf
-    );
-
-    const jsonStr = new TextDecoder().decode(decryptedBuf);
-    return JSON.parse(jsonStr);
-  };
-
   try {
-    const v = Number(payload.v) || 1;
-    return await tentarDescriptografar(v);
-  } catch (e) {
-    // Tentativa de fallback com versão 1 legado caso v seja diferente
-    try {
-      return await tentarDescriptografar(1);
-    } catch (e2) {
-      console.warn("[_descriptografarPayload] Falha ao descriptografar payload (retornando payload bruto):", e2);
-      return payload;
+    const resp = await _invocarCryptoPayload({
+      action: "decrypt",
+      ownerId: userId,
+      payload
+    });
+    if (resp && resp.decrypted && typeof resp.decrypted === "object") {
+      return resp.decrypted;
     }
+    throw new Error("Resposta inválida na descriptografia server-side.");
+  } catch (e) {
+    console.warn("[_descriptografarPayload] Falha ao descriptografar payload no servidor:", e);
+    return payload;
   }
 }
 
-// Mapeia linha do Supabase para objeto padronizado (com descriptografia se necessário)
-async function _mapearLinhaSupabaseAsync(item, fallbackUserId) {
-  const ownerId = item.user_id || fallbackUserId || null;
-  let dadosCompletos = item.dados_completos;
-  if (typeof dadosCompletos === "string" && dadosCompletos.length > 0) {
+async function _descriptografarLotePayloads(itens) {
+  const mapa = new Map();
+  if (!Array.isArray(itens) || itens.length === 0) return mapa;
+
+  const CHUNK_SIZE = 200;
+  for (let i = 0; i < itens.length; i += CHUNK_SIZE) {
+    const lote = itens.slice(i, i + CHUNK_SIZE);
     try {
-      dadosCompletos = JSON.parse(dadosCompletos);
-    } catch(e) {
-      console.warn("[_mapearLinhaSupabase] Falha ao parsear dados_completos como string:", e);
-      dadosCompletos = null;
+      const resp = await _invocarCryptoPayload({
+        action: "decrypt_batch",
+        items: lote
+      });
+      const results = Array.isArray(resp && resp.results) ? resp.results : [];
+      results.forEach((res) => {
+        if (res && res.id !== undefined && res.id !== null) {
+          mapa.set(String(res.id), res.ok ? res.decrypted : res.decrypted);
+        }
+      });
+    } catch (e) {
+      console.warn("[_descriptografarLotePayloads] Falha ao descriptografar lote no servidor:", e);
     }
   }
+  return mapa;
+}
 
-  if (dadosCompletos && typeof dadosCompletos === "object" && dadosCompletos._encrypted) {
+function _parsearDadosCompletosBruto(rawDados) {
+  if (typeof rawDados === "string" && rawDados.length > 0) {
+    try {
+      return JSON.parse(rawDados);
+    } catch (e) {
+      console.warn("[_mapearLinhaSupabase] Falha ao parsear dados_completos como string:", e);
+      return null;
+    }
+  }
+  return rawDados;
+}
+
+// Mapeia linha do Supabase para objeto padronizado (com descriptografia server-side se necessário)
+async function _mapearLinhaSupabaseAsync(item, fallbackUserId, dadosPreDescriptografados = undefined) {
+  const ownerId = item.user_id || fallbackUserId || null;
+  let dadosCompletos = dadosPreDescriptografados !== undefined
+    ? dadosPreDescriptografados
+    : _parsearDadosCompletosBruto(item.dados_completos);
+
+  if (
+    dadosPreDescriptografados === undefined &&
+    dadosCompletos &&
+    typeof dadosCompletos === "object" &&
+    dadosCompletos._encrypted
+  ) {
     dadosCompletos = await _descriptografarPayload(dadosCompletos, ownerId);
   }
 
@@ -204,12 +212,10 @@ async function _mapearLinhaSupabaseAsync(item, fallbackUserId) {
   };
 }
 
-// Verifica de forma segura se a sessão pertence a um usuário Master
+// Verifica de forma segura se a sessão pertence a um usuário Master (exclusivamente via profiles.role server-side)
 async function _verificarUsuarioMasterAsync(session) {
   if (!session || !session.user) return false;
   if (typeof window.authIsMaster === "function" && window.authIsMaster(session.user)) return true;
-  const uid = String(session.user.id || "").toLowerCase().trim();
-  if (Array.isArray(window.MASTER_UIDS_AUTORIZADOS) && window.MASTER_UIDS_AUTORIZADOS.includes(uid)) return true;
   if (session.user.role === "master" || session.user.profile_role === "master") return true;
   if (window.supabaseClient) {
     try {
@@ -220,6 +226,7 @@ async function _verificarUsuarioMasterAsync(session) {
         .maybeSingle();
       if (profile && profile.role === "master") {
         session.user.role = "master";
+        session.user.profile_role = "master";
         return true;
       }
     } catch (e) { }
@@ -227,18 +234,17 @@ async function _verificarUsuarioMasterAsync(session) {
   return false;
 }
 
-// Grava evento de auditoria no Supabase
+// Grava evento de auditoria no Supabase exclusivamente via RPC validada (anti log-poisoning)
 async function dbRegistrarAuditLog(acao, relatorioId = null, detalhes = {}) {
   if (window.supabaseClient) {
     try {
       const session = await aguardarSessao();
-      const userId = session?.user?.id || null;
-      await window.supabaseClient.from('audit_logs').insert([{
-        user_id: userId,
-        relatorio_id: relatorioId ? String(relatorioId) : null,
-        acao,
-        detalhes
-      }]);
+      if (!session?.user?.id) return;
+      await window.supabaseClient.rpc("registrar_audit_log_cliente", {
+        p_acao: String(acao || "").trim().toUpperCase(),
+        p_relatorio_id: relatorioId ? String(relatorioId) : null,
+        p_detalhes: (detalhes && typeof detalhes === "object" && !Array.isArray(detalhes)) ? detalhes : {}
+      });
     } catch (e) {
       console.warn("[dbRegistrarAuditLog] Não foi possível gravar log de auditoria:", e);
     }
@@ -342,7 +348,37 @@ async function dbObterRelatorios(incluirTodosEquipe = false) {
 
         const data = await executarComRetry(fetchRemote, 3, 300);
         const fallbackId = incluirTodosEquipe ? null : session.user.id;
-        const mapeados = await Promise.all((data || []).map(item => _mapearLinhaSupabaseAsync(item, fallbackId)));
+        const linhas = Array.isArray(data) ? data : [];
+
+        // Descriptografia em lote (1 chamada HTTP) para máxima performance no Dashboard/Master
+        const itensCriptografados = [];
+        const dadosParseadosPorId = new Map();
+        linhas.forEach((item, idx) => {
+          const keyId = String(item.id || `idx_${idx}`);
+          const parsed = _parsearDadosCompletosBruto(item.dados_completos);
+          dadosParseadosPorId.set(keyId, parsed);
+          if (parsed && typeof parsed === "object" && parsed._encrypted && parsed.ciphertext) {
+            itensCriptografados.push({
+              id: keyId,
+              ownerId: item.user_id || fallbackId || session.user.id,
+              payload: parsed
+            });
+          }
+        });
+
+        const mapaDescriptografado = itensCriptografados.length > 0
+          ? await _descriptografarLotePayloads(itensCriptografados)
+          : new Map();
+
+        const mapeados = await Promise.all(
+          linhas.map((item, idx) => {
+            const keyId = String(item.id || `idx_${idx}`);
+            const preDec = mapaDescriptografado.has(keyId)
+              ? mapaDescriptografado.get(keyId)
+              : dadosParseadosPorId.get(keyId);
+            return _mapearLinhaSupabaseAsync(item, fallbackId, preDec);
+          })
+        );
         // Atualiza o backup local exclusivamente com os relatórios pertencentes ao próprio usuário
         const apenasProprios = incluirTodosEquipe
           ? mapeados.filter(r => String(r.userId || "") === String(session.user.id))
@@ -1270,18 +1306,7 @@ function _formatarNomePorEmail(email, nomeAtual) {
     .join(" ");
 }
 
-function _normalizarRoleUsuarioMaster(id, roleOriginal) {
-  const idStr = String(id || "").trim();
-  const listaMasterUids = (typeof window !== "undefined" && Array.isArray(window.MASTER_UIDS_AUTORIZADOS))
-    ? window.MASTER_UIDS_AUTORIZADOS
-    : [
-      "130e3598-89b9-4702-a4cc-2c5923fa3a66",
-      "5ec2da93-ed07-43f8-9089-6d285a092156",
-      "469dfeab-5fd6-4159-97a2-aa1fee6e7dcb"
-    ];
-  if (idStr && listaMasterUids.includes(idStr)) {
-    return "master";
-  }
+function _normalizarRoleUsuarioMaster(_id, roleOriginal) {
   return String(roleOriginal || "assessor").toLowerCase();
 }
 
@@ -1714,9 +1739,10 @@ if (typeof module !== "undefined" && module.exports) {
     calcularMetricasVendas,
     filtrarVendasPainel,
     executarComRetry,
-    _gerarChaveCriptografia,
     _criptografarPayload,
     _descriptografarPayload,
+    _descriptografarLotePayloads,
+    dbRegistrarAuditLog,
     _limparBackupsDeOutrosUsuarios,
     _limparBackupsVendasDeOutrosUsuarios
   };
@@ -1742,9 +1768,10 @@ if (typeof window !== "undefined") {
 
   if (isTestEnvironment) {
     window.__PACE_SECURITY_TEST__ = {
-      _gerarChaveCriptografia,
       _criptografarPayload,
       _descriptografarPayload,
+      _descriptografarLotePayloads,
+      dbRegistrarAuditLog,
       sanitizarNumero,
       sanitizarEValidarSimulacao,
       executarComRetry

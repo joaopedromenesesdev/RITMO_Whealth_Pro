@@ -1386,17 +1386,10 @@
     consolidarUsabilidadeMaster(perfis = [], relatorios = []) {
       /** @type {Map<string, MetricaUsabilidadeUsuario>} */
       const mapa = new Map();
-      const masterUids = Array.isArray(global.MASTER_UIDS_AUTORIZADOS)
-        ? global.MASTER_UIDS_AUTORIZADOS
-        : [
-          "130e3598-89b9-4702-a4cc-2c5923fa3a66",
-          "5ec2da93-ed07-43f8-9089-6d285a092156",
-          "469dfeab-5fd6-4159-97a2-aa1fee6e7dcb"
-        ];
 
       (Array.isArray(perfis) ? perfis : []).forEach(p => {
         if (!p || !p.id) return;
-        const roleFinal = (masterUids.includes(p.id) || String(p.role || "").toLowerCase() === "master")
+        const roleFinal = (String(p.role || "").toLowerCase() === "master" || String(p.profile_role || "").toLowerCase() === "master")
           ? "master"
           : (p.role || "assessor").toLowerCase();
         mapa.set(p.id, {
@@ -1434,16 +1427,8 @@
      */
     filtrarRelatoriosPorPermissao(relatorios = [], usuario = null) {
       if (!usuario || !Array.isArray(relatorios)) return [];
-      const masterUids = Array.isArray(global.MASTER_UIDS_AUTORIZADOS)
-        ? global.MASTER_UIDS_AUTORIZADOS
-        : [
-          "130e3598-89b9-4702-a4cc-2c5923fa3a66",
-          "5ec2da93-ed07-43f8-9089-6d285a092156",
-          "469dfeab-5fd6-4159-97a2-aa1fee6e7dcb"
-        ];
       const isMaster = usuario.role === "master" ||
-        usuario.profile_role === "master" ||
-        masterUids.includes(usuario.id);
+        usuario.profile_role === "master";
       if (isMaster) return [...relatorios];
       return relatorios.filter(r => r.userId === usuario.id);
     },

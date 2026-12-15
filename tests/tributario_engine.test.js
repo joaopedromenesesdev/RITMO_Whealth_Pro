@@ -204,22 +204,72 @@
 
     const secRef = (typeof window !== 'undefined' && window.__PACE_SECURITY_TEST__) ? window.__PACE_SECURITY_TEST__ : _dbModNode;
 
-    // TESTE 9: Criptografia AES-GCM (Web Crypto) e Retrocompatibilidade (v1 e v2 com pepper)
-    console.log("\nTeste 9: Criptografia AES-GCM e Integridade de Dados");
-    if (secRef && typeof secRef._criptografarPayload === "function" && typeof crypto !== "undefined" && crypto.subtle) {
+    // TESTE 9: Criptografia Server-Side (Edge Function crypto-payload) e Retrocompatibilidade
+    console.log("\nTeste 9: Criptografia Server-Side (crypto-payload) e Integridade de Dados");
+    if (secRef && typeof secRef._criptografarPayload === "function" && typeof secRef._descriptografarPayload === "function") {
       const sec = secRef;
-      const payloadOriginal = { cliente: "João Silva", saldo: 500000, sensivel: true };
-      const encResult = await sec._criptografarPayload(payloadOriginal, "user-teste-uuid");
-      assert(encResult._encrypted === true, "Payload criptografado marcado com flag _encrypted = true");
-      assert(encResult.v === 2, "Criptografia gerada na versão v2 (com pepper institucional)");
-      assert(typeof encResult.ciphertext === "string" && encResult.ciphertext.length > 0, "Ciphertext gerado em base64 válido");
-      assert(typeof encResult.iv === "string" && encResult.iv.length > 0, "Vetor de inicialização (IV) gerado em base64 válido");
+      const prevWin9 = globalThis.window;
+      const mockCipherStore = new Map();
+      globalThis.window = {
+        supabaseClient: {
+          functions: {
+            async invoke(fnName, opts) {
+              if (fnName !== "crypto-payload") return { data: null, error: new Error("Fn inesperada") };
+              const b = opts && opts.body;
+              if (b.action === "encrypt") {
+                const tokenKey = `enc_${mockCipherStore.size + 1}`;
+                mockCipherStore.set(tokenKey, JSON.stringify(b.payload));
+                return {
+                  data: {
+                    encrypted: {
+                      _encrypted: true,
+                      v: 3,
+                      iv: "MTIzNDU2Nzg5MDEy",
+                      ciphertext: Buffer.from(tokenKey).toString("base64")
+                    }
+                  },
+                  error: null
+                };
+              }
+              if (b.action === "decrypt") {
+                const tokenKey = Buffer.from(b.payload.ciphertext, "base64").toString("utf8");
+                return { data: { decrypted: JSON.parse(mockCipherStore.get(tokenKey)) }, error: null };
+              }
+              if (b.action === "decrypt_batch") {
+                const results = b.items.map((it) => {
+                  const tokenKey = Buffer.from(it.payload.ciphertext, "base64").toString("utf8");
+                  return { id: it.id, ok: true, decrypted: JSON.parse(mockCipherStore.get(tokenKey)) };
+                });
+                return { data: { results }, error: null };
+              }
+              return { data: null, error: new Error("Ação inválida") };
+            }
+          }
+        }
+      };
+      try {
+        const payloadOriginal = { cliente: "João Silva", saldo: 500000, sensivel: true };
+        const encResult = await sec._criptografarPayload(payloadOriginal, "user-teste-uuid");
+        assert(encResult._encrypted === true, "Payload criptografado marcado com flag _encrypted = true");
+        assert(encResult.v === 3, "Criptografia server-side gerada na versão v3");
+        assert(typeof encResult.ciphertext === "string" && encResult.ciphertext.length > 0, "Ciphertext gerado em base64 válido");
+        assert(typeof encResult.iv === "string" && encResult.iv.length > 0, "Vetor de inicialização (IV) gerado em base64 válido");
 
-      const decResult = await sec._descriptografarPayload(encResult, "user-teste-uuid");
-      assert(decResult.cliente === "João Silva" && decResult.saldo === 500000, "Descriptografia v2 retornou dados 100% íntegros");
+        const decResult = await sec._descriptografarPayload(encResult, "user-teste-uuid");
+        assert(decResult.cliente === "João Silva" && decResult.saldo === 500000, "Descriptografia server-side retornou dados 100% íntegros");
 
-      const keyV1 = await sec._gerarChaveCriptografia("user-teste-uuid", 1);
-      assert(typeof keyV1 === 'object', "Chave legado v1 gerada com sucesso para retrocompatibilidade");
+        const batchMap = await sec._descriptografarLotePayloads([
+          { id: "rep-1", ownerId: "user-teste-uuid", payload: encResult }
+        ]);
+        assert(batchMap.get("rep-1")?.cliente === "João Silva", "Descriptografia em lote (decrypt_batch) retornou payload íntegro");
+
+        const legacyPlain = { cliente: "Legado Plain", saldo: 1000 };
+        const decPlain = await sec._descriptografarPayload(legacyPlain, "user-teste-uuid");
+        assert(decPlain.cliente === "Legado Plain", "Retrocompatibilidade preservada para payload antigo não criptografado");
+      } finally {
+        if (prevWin9 === undefined) delete globalThis.window;
+        else globalThis.window = prevWin9;
+      }
     } else {
       console.log("  [SKIP] __PACE_SECURITY_TEST__ não disponível no escopo.");
     }
@@ -653,25 +703,20 @@
 
     const visaoAssessor = engine.filtrarRelatoriosPorPermissao(relatoriosMock, perfisMock[1]);
     const visaoMaster = engine.filtrarRelatoriosPorPermissao(relatoriosMock, perfisMock[0]);
-    const visaoUidMaster = engine.filtrarRelatoriosPorPermissao(relatoriosMock, {
+    const visaoMasterProfileRole = engine.filtrarRelatoriosPorPermissao(relatoriosMock, {
+      id: "u_master_banco",
+      role: "assessor",
+      profile_role: "master"
+    });
+    const visaoUidSemRoleMaster = engine.filtrarRelatoriosPorPermissao(relatoriosMock, {
       id: "130e3598-89b9-4702-a4cc-2c5923fa3a66",
-      email: "admin.master@pacecapital.com.br",
-      role: "assessor"
-    });
-    const visaoWilliansUid = engine.filtrarRelatoriosPorPermissao(relatoriosMock, {
-      id: "5ec2da93-ed07-43f8-9089-6d285a092156",
-      role: "assessor"
-    });
-    const visaoDenisUid = engine.filtrarRelatoriosPorPermissao(relatoriosMock, {
-      id: "469dfeab-5fd6-4159-97a2-aa1fee6e7dcb",
       role: "assessor"
     });
 
     assert(visaoAssessor.length === 2, "Assessor comum enxerga apenas seus próprios 2 relatórios");
-    assert(visaoMaster.length === 3, "Usuário Master possui acesso completo a todos os 3 relatórios de todos os assessores");
-    assert(visaoUidMaster.length === 3, "UID Master administrativo reconhecido automaticamente com acesso completo sem exposição de e-mail pessoal");
-    assert(visaoWilliansUid.length === 3, "UID Master secundário (Willians) reconhecido automaticamente com acesso completo");
-    assert(visaoDenisUid.length === 3, "UID Master terciário (Denis) reconhecido automaticamente com acesso completo");
+    assert(visaoMaster.length === 3, "Usuário Master (role='master') possui acesso completo a todos os 3 relatórios de todos os assessores");
+    assert(visaoMasterProfileRole.length === 3, "Usuário Master (profile_role='master') possui acesso completo via perfil server-side");
+    assert(visaoUidSemRoleMaster.length === 0, "Nenhum UID hardcoded eleva privilégio client-side sem role/profile_role='master'");
 
     // ==========================================
     // 21. TESTE: BLINDAGEM ZERO-LEAKAGE (NENHUM E-MAIL DE USUÁRIO EXPOSTO NO CÓDIGO-FONTE)
@@ -692,7 +737,7 @@
     const diretorioCarregado = eval(matchDiretorio[1]);
     assert(Array.isArray(diretorioCarregado) && diretorioCarregado.length === 0, "DIRETORIO_USUARIOS_SISTEMA vazio (0 e-mails pessoais expostos no frontend)");
 
-    assert(authSource.includes("MASTER_UIDS_AUTORIZADOS"), "Verificação Master utiliza UIDs opacos (MASTER_UIDS_AUTORIZADOS)");
+    assert(!authSource.includes("MASTER_UIDS_AUTORIZADOS"), "Lista hardcoded MASTER_UIDS_AUTORIZADOS removida do auth.js (papel resolvido via profiles.role server-side)");
     assert(!authSource.includes("MASTER_EMAILS_AUTORIZADOS"), "Lista de e-mails Master em texto puro removida do auth.js");
 
     // Varredura estática contra vazamento de e-mails pessoais (@gmail.com ou e-mails individuais de assessores)
@@ -1708,28 +1753,38 @@
         else globalThis.localStorage = originalLS;
       }
 
-      // 3. _criptografarPayload nao faz fallback silencioso para texto puro quando crypto falha
-      const cryptoOriginal = globalThis.crypto;
-      let falhouCriptoSeguro = false;
+      // 3. _criptografarPayload nao faz fallback silencioso para texto puro quando Edge Function falha ou fica indisponivel
+      const prevWin40 = globalThis.window;
+      let falhouCriptoErroServidor = false;
+      let falhouCriptoSemCliente = false;
       try {
-        Object.defineProperty(globalThis, "crypto", {
-          configurable: true,
-          value: {
-            subtle: {
-              async digest() { throw new Error("Falha simulada WebCrypto"); },
-              async importKey() { throw new Error("Falha simulada WebCrypto"); },
-              async encrypt() { throw new Error("Falha simulada WebCrypto"); }
-            },
-            getRandomValues: arr => arr
+        globalThis.window = {
+          supabaseClient: {
+            functions: {
+              async invoke() {
+                return { data: null, error: new Error("Falha simulada crypto-payload") };
+              }
+            }
           }
-        });
+        };
         await dbMod40._criptografarPayload({ segredo: 123 }, "uid-teste");
       } catch (errCripto) {
-        falhouCriptoSeguro = String(errCripto.message || "").includes("Salvamento bloqueado");
-      } finally {
-        Object.defineProperty(globalThis, "crypto", { configurable: true, value: cryptoOriginal });
+        falhouCriptoErroServidor = String(errCripto.message || "").includes("Salvamento bloqueado");
       }
-      assert(falhouCriptoSeguro, "_criptografarPayload recusa fallback silencioso em texto puro quando crypto.subtle falha");
+
+      try {
+        globalThis.window = {};
+        await dbMod40._criptografarPayload({ segredo: 123 }, "uid-teste");
+      } catch (errSemCliente) {
+        falhouCriptoSemCliente = String(errSemCliente.message || "").includes("Salvamento bloqueado");
+      } finally {
+        if (prevWin40 === undefined) delete globalThis.window;
+        else globalThis.window = prevWin40;
+      }
+      assert(
+        falhouCriptoErroServidor && falhouCriptoSemCliente,
+        "_criptografarPayload opera 100% fail-closed sem fallback silencioso em texto puro"
+      );
 
       // 4. UI Master nao confia em pace_user_cache.role
       const dashSrc40 = fs.readFileSync(path.resolve(__dirname, "..", "script/dashboard.js"), "utf8");
@@ -1810,13 +1865,7 @@
         { nome: "chave privada PEM", regex: /-----BEGIN[A-Z ]*PRIVATE KEY-----/ }
       ];
 
-      const legacyAllowlist = {
-        APP_PEPPER: new Set(["script/db.js"]),
-        MASTER_UIDS: new Set(["script/auth.js", "script/db.js", "script/tributario_engine.js"])
-      };
-
       const achadosCriticos = [];
-      const alertasLegado = [];
 
       clientTargets.forEach(relPath => {
         const normPath = relPath.replace(/\\/g, "/");
@@ -1832,31 +1881,18 @@
           });
 
           if (/\bAPP_PEPPER\b/.test(line)) {
-            if (legacyAllowlist.APP_PEPPER.has(normPath)) {
-              alertasLegado.push(`${normPath}:${lineNum} (APP_PEPPER legado)`);
-            } else {
-              achadosCriticos.push(`${normPath}:${lineNum} (novo APP_PEPPER fora do legado)`);
-            }
+            achadosCriticos.push(`${normPath}:${lineNum} (APP_PEPPER proibido no client-side)`);
           }
 
           if (/\bMASTER_UIDS(?:_AUTORIZADOS)?\b/.test(line)) {
-            if (legacyAllowlist.MASTER_UIDS.has(normPath)) {
-              alertasLegado.push(`${normPath}:${lineNum} (MASTER_UIDS legado)`);
-            } else {
-              achadosCriticos.push(`${normPath}:${lineNum} (novo MASTER_UIDS fora do legado)`);
-            }
+            achadosCriticos.push(`${normPath}:${lineNum} (MASTER_UIDS proibido no client-side)`);
           }
         });
       });
 
-      if (alertasLegado.length > 0) {
-        console.warn("  [WARN] Pendências legadas para migração futura ao back-end:");
-        alertasLegado.forEach(a => console.warn(`         - ${a}`));
-      }
-
       assert(
         achadosCriticos.length === 0,
-        `Nenhum segredo crítico (service_role/sbp_/sk_/private key) ou novo vazamento client-side encontrado${achadosCriticos.length ? ": " + achadosCriticos.join(", ") : ""}`
+        `Nenhum segredo crítico (service_role/sbp_/sk_/private key/APP_PEPPER/MASTER_UIDS) encontrado no client-side${achadosCriticos.length ? ": " + achadosCriticos.join(", ") : ""}`
       );
 
       // ── TESTE 44: Integridade da Infraestrutura de Harness (CI e Agent Workflows) ──
@@ -3387,6 +3423,105 @@
           `Onda1[CSP ${arquivo}]: remove wildcard *.supabase.co e fixa origem exata do projeto`
         );
       });
+    }
+
+    // ── TESTE 55: Hardening Onda 2 (Criptografia Server-Side, Convites, Audit RPC e Zero Master Hardcoded) ──
+    if (typeof require === "function") {
+      console.log("\nTeste 55: Hardening Onda 2 (Criptografia Server-Side, Convites, Audit RPC e Zero Master Hardcoded)");
+      const fs55 = require("fs");
+      const path55 = require("path");
+      const vm55 = require("vm");
+      const root55 = path55.resolve(__dirname, "..");
+
+      const cryptoEdgeSrc = fs55.readFileSync(path55.join(root55, "supabase/functions/crypto-payload/index.ts"), "utf8");
+      const conviteEdgeSrc = fs55.readFileSync(path55.join(root55, "supabase/functions/aceitar-convite/index.ts"), "utf8");
+      const sqlOnda2 = fs55.readFileSync(path55.join(root55, "supabase/migrations/2026121501_onda2_hardening_auth_audit_masters.sql"), "utf8");
+      const dbSrc55 = fs55.readFileSync(path55.join(root55, "script/db.js"), "utf8");
+      const authSrc55 = fs55.readFileSync(path55.join(root55, "script/auth.js"), "utf8");
+      const engineSrc55 = fs55.readFileSync(path55.join(root55, "script/tributario_engine.js"), "utf8");
+
+      // 1. Sintaxe JS válida nos scripts alterados
+      ["script/db.js", "script/auth.js", "script/tributario_engine.js"].forEach((rel) => {
+        let ok = false;
+        try {
+          new vm55.Script(fs55.readFileSync(path55.join(root55, rel), "utf8"), { filename: rel });
+          ok = true;
+        } catch (_) {
+          ok = false;
+        }
+        assert(ok, `Onda2[Sintaxe]: ${rel} possui sintaxe JS válida`);
+      });
+
+      // 2. Edge Function crypto-payload: v3 + AAD + retrocompat v1/v2 + rate limit fail-closed + CORS endurecido
+      assert(
+        cryptoEdgeSrc.includes('Deno.env.get("RELATORIO_CRYPTO_KEY")') &&
+        cryptoEdgeSrc.includes('Deno.env.get("APP_PEPPER")') &&
+        cryptoEdgeSrc.includes('Deno.env.get("ALLOW_DEV_ORIGINS")') &&
+        cryptoEdgeSrc.includes("additionalData:") &&
+        cryptoEdgeSrc.includes("CRYPTO_PAYLOAD_OP") &&
+        cryptoEdgeSrc.includes("decrypt_batch") &&
+        cryptoEdgeSrc.includes('supabase.rpc("is_master")') &&
+        !cryptoEdgeSrc.includes('"http://localhost"'),
+        "Onda2[crypto-payload]: suporta v3 AAD + retrocompat v1/v2, ownership/is_master, decrypt_batch, rate limit fail-closed e CORS restrito"
+      );
+
+      // 3. Edge Function aceitar-convite: rate limit IP hash + validação sem PII + consumo atômico anti-TOCTOU + createUser
+      assert(
+        conviteEdgeSrc.includes('Deno.env.get("ALLOW_DEV_ORIGINS")') &&
+        conviteEdgeSrc.includes("CONVITE_TENTATIVA") &&
+        conviteEdgeSrc.includes("calcularIpHash") &&
+        conviteEdgeSrc.includes("auth.admin.createUser") &&
+        conviteEdgeSrc.includes('.eq("used", false)') &&
+        !conviteEdgeSrc.includes('"http://localhost"'),
+        "Onda2[aceitar-convite]: validação sem PII, rate limit por IP hash, reserva atômica anti-TOCTOU e createUser com rollback"
+      );
+
+      // 4. Migration SQL Onda 2: master_admins sem UUIDs/e-mails hardcoded, audit_logs RPC allowlist e convites blindados
+      const sqlLower55 = sqlOnda2.toLowerCase();
+      assert(
+        sqlLower55.includes("create table if not exists public.master_admins") &&
+        sqlLower55.includes("revoke all on table public.master_admins from public, anon, authenticated") &&
+        !sqlLower55.includes("130e3598-89b9-4702-a4cc-2c5923fa3a66") &&
+        !sqlLower55.includes("5ec2da93-ed07-43f8-9089-6d285a092156") &&
+        !sqlLower55.includes("469dfeab-5fd6-4159-97a2-aa1fee6e7dcb") &&
+        !sqlLower55.includes("@pacecapital.com.br"),
+        "Onda2[SQL Master Admins]: tabela master_admins protegida e zero UUIDs ou e-mails hardcoded nas funções SQL"
+      );
+      assert(
+        sqlLower55.includes("revoke insert, update, delete, truncate, trigger, references, maintain") &&
+        sqlLower55.includes("create or replace function public.registrar_audit_log_cliente") &&
+        sqlLower55.includes("revoke all on function public.registrar_audit_log_cliente(text, text, jsonb) from public, anon") &&
+        sqlLower55.includes("if v_acao not in (") &&
+        sqlLower55.includes("idx_audit_logs_user_acao_created_at"),
+        "Onda2[SQL Audit Logs]: revoga INSERT direto de authenticated e exige RPC registrar_audit_log_cliente com allowlist e rate limit"
+      );
+      assert(
+        sqlLower55.includes("create or replace function public.consumir_convite") &&
+        sqlLower55.includes("auth.jwt()->>'email'") &&
+        sqlLower55.includes("revoke all on function public.consumir_convite(text, text) from public, anon") &&
+        sqlLower55.includes("revoke all on function public.validar_convite(text) from public, anon"),
+        "Onda2[SQL Convites]: consumir_convite exige usuário autenticado + e-mail JWT e validar_convite revogado de anon"
+      );
+
+      // 5. Frontend: zero APP_PEPPER, zero MASTER_UIDS, zero .from('audit_logs').insert, cadastro via aceitar-convite
+      assert(
+        !dbSrc55.includes("APP_PEPPER") &&
+        !dbSrc55.includes("MASTER_UIDS") &&
+        !dbSrc55.includes(".from('audit_logs').insert") &&
+        !dbSrc55.includes('.from("audit_logs").insert') &&
+        dbSrc55.includes('rpc("registrar_audit_log_cliente"') &&
+        dbSrc55.includes('invoke("crypto-payload"'),
+        "Onda2[Frontend db.js]: zero APP_PEPPER/MASTER_UIDS, usa Edge Function crypto-payload e RPC registrar_audit_log_cliente"
+      );
+      assert(
+        !authSrc55.includes("MASTER_UIDS") &&
+        !engineSrc55.includes("MASTER_UIDS") &&
+        !engineSrc55.includes("130e3598-89b9-4702-a4cc-2c5923fa3a66") &&
+        authSrc55.includes('invoke("aceitar-convite"') &&
+        !authSrc55.includes('.from("invites")\n        .select("*")') &&
+        !authSrc55.includes(".from('invites').update("),
+        "Onda2[Frontend auth.js & engine]: zero MASTER_UIDS/UUIDs hardcoded, sem fallback direto na tabela invites e cadastro via aceitar-convite"
+      );
     }
 
     console.log("\n=================================================");

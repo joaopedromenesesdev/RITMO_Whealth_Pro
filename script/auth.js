@@ -1,14 +1,6 @@
 // auth.js - Gerenciamento de Autenticação do Supabase (Pace Capital)
 
-// Lista de UIDs opacos com privilégio Master garantido (Zero-Leakage: sem exposição de e-mails no código)
-const MASTER_UIDS_AUTORIZADOS = [
-  "130e3598-89b9-4702-a4cc-2c5923fa3a66",
-  "5ec2da93-ed07-43f8-9089-6d285a092156",
-  "469dfeab-5fd6-4159-97a2-aa1fee6e7dcb"
-];
 if (typeof window !== "undefined") {
-  window.MASTER_UIDS_AUTORIZADOS = MASTER_UIDS_AUTORIZADOS;
-
   // Fallback defensivo caso auth.js carregue sem snapshot previo em __PACE_INITIAL_AUTH__
   if (window.location && !window.__PACE_INITIAL_AUTH__) {
     window.__PACE_INITIAL_AUTH__ = {
@@ -20,12 +12,9 @@ if (typeof window !== "undefined") {
 }
 
 // Verifica se o usuário atual é Master.
-// Fonte de verdade: profiles.role (lido do banco em authObterUsuario) ou UID Master autorizado.
+// Fonte de verdade única: profiles.role (resolvido server-side via PostgreSQL / master_admins).
 function authIsMaster(user) {
   if (!user) return false;
-  if (user.id && MASTER_UIDS_AUTORIZADOS.includes(String(user.id).trim())) {
-    return true;
-  }
   return user.role === "master" || user.profile_role === "master";
 }
 if (typeof window !== "undefined") {
@@ -219,17 +208,27 @@ function authGerarConvite(emailRestrito = null) {
   };
 }
 
-// Validar token de convite (Suporte a Supabase RPC, Query Direta, LocalStorage e Validação Estrutural com Checagem de Expiração)
+// Validar token de convite (Exclusivamente server-side: Edge Function aceitar-convite com rate limit + RPC autenticada)
 async function authValidarConvite(token) {
   if (!token) return { valid: false, message: "Nenhum código de convite fornecido." };
 
-  const cleanToken = token.trim();
-
-  // 1. Consulta remota no Supabase via RPC seguro ou Query direta
+  const cleanToken = String(token).trim();
   const client = getSupabase();
   if (client) {
     try {
-      // Tenta via RPC seguro primeiro (impede listagem pública da tabela)
+      if (client.functions && typeof client.functions.invoke === "function") {
+        const { data: fnRes, error: fnErr } = await client.functions.invoke("aceitar-convite", {
+          body: { acao: "validar", token: cleanToken }
+        });
+        if (!fnErr && fnRes && typeof fnRes === "object" && typeof fnRes.valid === "boolean") {
+          if (fnRes.valid && fnRes.invite && authConviteExpirou(fnRes.invite)) {
+            return { valid: false, message: "Este link de convite expirou (validade máxima de 7 dias excedida)." };
+          }
+          return fnRes;
+        }
+      }
+
+      // Fallback autenticado para RPC server-side (sem query direta na tabela invites)
       const { data: rpcRes, error: rpcErr } = await client.rpc("validar_convite", { p_token: cleanToken });
       if (!rpcErr && rpcRes && typeof rpcRes === "object" && typeof rpcRes.valid === "boolean") {
         if (rpcRes.valid && rpcRes.invite && authConviteExpirou(rpcRes.invite)) {
@@ -237,34 +236,16 @@ async function authValidarConvite(token) {
         }
         return rpcRes;
       }
-
-      // Fallback para consulta direta por ID exato
-      const { data, error } = await client
-        .from("invites")
-        .select("*")
-        .eq("id", cleanToken)
-        .maybeSingle();
-
-      if (data) {
-        if (data.used) {
-          return { valid: false, message: "Este link de convite já foi utilizado por outro usuário." };
-        }
-        if (authConviteExpirou(data)) {
-          return { valid: false, message: "Este link de convite expirou (validade máxima de 7 dias excedida)." };
-        }
-        return { valid: true, invite: data };
-      }
     } catch (e) {
-      console.warn("[authValidarConvite] Erro/Aviso ao consultar Supabase:", e);
+      console.warn("[authValidarConvite] Erro/Aviso ao consultar servidor de convites:", e);
     }
   }
 
-  // Sem fallback via LocalStorage: tokens locais podem ser forjados pelo próprio navegador.
-  // A validação é exclusivamente server-side (RPC validar_convite).
+  // Sem fallback via LocalStorage nem query direta: a validação é estritamente server-side.
   return { valid: false, message: "Link de convite inválido, expirado ou não encontrado." };
 }
 
-// Consumir token após cadastro bem sucedido
+// Consumir token via RPC autenticada (usado apenas quando o cadastro não passou pela Edge Function atômica)
 function authConsumirConvite(token, emailUsado) {
   const convites = authObterConvites();
   const idx = convites.findIndex(c => c.id === token);
@@ -276,18 +257,9 @@ function authConsumirConvite(token, emailUsado) {
   }
 
   if (window.supabaseClient) {
-    // Tenta via RPC primeiro
-    window.supabaseClient.rpc('consumir_convite', { p_token: token, p_email: emailUsado })
-      .then(({ data, error }) => {
-        if (error || (data && data.success === false)) {
-          // Fallback para update direto se o usuário for master
-          window.supabaseClient.from('invites').update({
-            used: true,
-            used_at: new Date().toISOString(),
-            used_by: emailUsado
-          }).eq('id', token);
-        }
-      }).catch(err => console.warn(err));
+    window.supabaseClient
+      .rpc("consumir_convite", { p_token: token, p_email: emailUsado })
+      .catch(err => console.warn("[authConsumirConvite] Aviso ao consumir convite via RPC:", err));
   }
 }
 
@@ -366,20 +338,12 @@ async function authObterUsuario() {
         session.user.user_metadata.full_name = nomeNormalizado;
       }
 
-      // Garante promoção imediata para contas Master autorizadas via perfil ou UID opaco
-      if (authIsMaster(session.user)) {
+      if (profile && profile.role === "master") {
         session.user.role = "master";
         session.user.profile_role = "master";
-        if (profile && profile.role !== "master") {
-          client.from("profiles").update({ role: "master" }).eq("id", session.user.id).then(() => {}).catch(() => {});
-        }
       }
     } catch (pErr) {
       console.warn("[authObterUsuario] Aviso ao obter profile do Supabase:", pErr);
-      if (authIsMaster(session.user)) {
-        session.user.role = "master";
-        session.user.profile_role = "master";
-      }
     }
 
     // Registra o acesso do usuário de forma assíncrona (sem bloquear a navegação)
@@ -430,23 +394,50 @@ async function authEntrar(email, password) {
   return data;
 }
 
-// Criar Conta (bloqueando injeção client-side de role)
-async function authCadastrar(email, password, metadata = {}) {
+// Criar Conta exclusivamente mediante convite válido validado no servidor (Edge Function aceitar-convite)
+async function authCadastrar(email, password, metadata = {}, inviteToken = null) {
   const client = getSupabase();
   if (!client) throw new Error("Cliente Supabase não configurado.");
+
+  const cleanToken = String(inviteToken || "").trim();
+  if (!cleanToken) {
+    throw new Error("Cadastro restrito a usuários convidados. Utilize um link de convite válido.");
+  }
+
+  if (!client.functions || typeof client.functions.invoke !== "function") {
+    throw new Error("Serviço de cadastro por convite indisponível no momento.");
+  }
 
   // Remove qualquer tentativa de ditar role pelo cliente (determinado exclusivamente no servidor)
   const safeMetadata = { ...metadata };
   delete safeMetadata.role;
 
-  const { data, error } = await client.auth.signUp({
-    email,
-    password,
-    options: {
-      data: safeMetadata
+  const { data, error } = await client.functions.invoke("aceitar-convite", {
+    body: {
+      acao: "cadastrar",
+      token: cleanToken,
+      email,
+      password,
+      full_name: safeMetadata.full_name || "",
+      termos_aceitos_em: safeMetadata.termos_aceitos_em || new Date().toISOString()
     }
   });
-  if (error) throw error;
+
+  if (error) {
+    let errMsg = error.message || "Não foi possível concluir o cadastro com este convite.";
+    try {
+      if (error.context && typeof error.context.json === "function") {
+        const errJson = await error.context.json();
+        if (errJson && errJson.error) errMsg = errJson.error;
+      }
+    } catch (_) { }
+    throw new Error(errMsg);
+  }
+
+  if (!data || data.error || data.success !== true) {
+    throw new Error((data && data.error) || "Não foi possível concluir o cadastro com este convite.");
+  }
+
   return data;
 }
 
@@ -980,13 +971,19 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
 
         // O role é atribuído de forma segura exclusivamente no servidor pelo PostgreSQL
-        await authCadastrar(email, password, {
-          full_name: fullname,
-          termos_aceitos_em: new Date().toISOString()
-        });
+        // e o convite é validado e consumido atomicamente pela Edge Function aceitar-convite
+        const cadastroRes = await authCadastrar(
+          email,
+          password,
+          {
+            full_name: fullname,
+            termos_aceitos_em: new Date().toISOString()
+          },
+          inviteToken
+        );
 
-        // Marcar convite como consumido
-        if (inviteToken) {
+        // Só chama fallback RPC se a Edge Function não tiver marcado invite_consumed
+        if (inviteToken && (!cadastroRes || !cadastroRes.invite_consumed)) {
           authConsumirConvite(inviteToken, email);
         }
 
