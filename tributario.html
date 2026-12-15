@@ -7,7 +7,7 @@
   <title>Ritmo Wealth Pro — Prejuízo Tributário</title>
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta http-equiv="Content-Security-Policy"
-    content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://dogyopoylekiqsahadlc.supabase.co wss://dogyopoylekiqsahadlc.supabase.co https://brasilapi.com.br https://olinda.bcb.gov.br https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self';">
+    content="default-src 'self' data: blob:; script-src 'self' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://dogyopoylekiqsahadlc.supabase.co wss://dogyopoylekiqsahadlc.supabase.co https://brasilapi.com.br https://olinda.bcb.gov.br https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self';">
 
   <!-- CSS GLOBAL -->
   <link rel="stylesheet" href="style/style.css?v=20261127a">
@@ -29,14 +29,14 @@
   <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"
     integrity="sha384-hJnF5AwidE18GSWTAGHv3ByzzvfNZ1Tcx5y1UUV3WkauuMCEzBJBMSwSt/PUPXnM"
     crossorigin="anonymous"></script>
-  <script src="script/global_ui.js?v=20261127a"></script>
+  <script src="script/global_ui.js?v=20261215f"></script>
   <!-- Banco de Dados (Supabase + Local Fallback) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"
     integrity="sha384-gnyZit14c5lnGcarmA166QQjjJXpucw25ogZXuwH3HxxY904zHkBqmxVpelsPorb"
     crossorigin="anonymous"></script>
   <script src="script/supabase_config.js?v=20261111c"></script>
-  <script src="script/auth.js?v=20261215e"></script>
-  <script src="script/db.js?v=20261215e"></script>
+  <script src="script/auth.js?v=20261215f"></script>
+  <script src="script/db.js?v=20261215f"></script>
 
   <!-- Chart -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js"
@@ -117,7 +117,7 @@
         <h4>Localização e Alíquotas</h4>
         <div class="input-group">
           <label>Estado (UF do Patrimônio)</label>
-          <select id="uf_itcmd" onchange="atualizarITCMD()"
+          <select id="uf_itcmd"
             style="width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #e2e8f0; background: rgba(255, 255, 255, 0.8); margin-bottom: 10px; font-family: 'Outfit'; outline: none;">
             <option value="4" selected>São Paulo (SP) - 4%</option>
             <option value="8">Rio de Janeiro (RJ) - 8%</option>
@@ -308,8 +308,7 @@
 
         <!-- BOTAO DE ACIONAMENTO EXECUTIVO: VER CORROSAO PATRIMONIAL -->
         <div class="wrapper-btn-ver-corrosao">
-          <button type="button" class="btn-ver-corrosao" id="btn_ver_corrosao"
-            onclick="window.alternarVisualizacaoCorrosao()">
+          <button type="button" class="btn-ver-corrosao" id="btn_ver_corrosao">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
               stroke-linecap="round" stroke-linejoin="round" class="btn-corrosao-icon">
               <path d="M3 3v18h18"></path>
@@ -339,7 +338,6 @@
             </div>
             <div class="erosao-controls-group">
               <button type="button" class="btn-trocar-grafico" id="btn_trocar_grafico"
-                onclick="window.alternarGraficoCorrosao()"
                 title="Alternar entre Canibalização de Caixa e Materialização em Bens e Tempo">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
                   stroke-linecap="round" stroke-linejoin="round">
@@ -351,12 +349,10 @@
                 <span id="btn_trocar_grafico_txt">Trocar Gráfico</span>
               </button>
               <div class="erosao-toggle-group">
-                <button type="button" class="btn-toggle-erosao ativo" id="btn_toggle_caixa"
-                  onclick="window.selecionarModoCorrosao('caixa')">
+                <button type="button" class="btn-toggle-erosao ativo" id="btn_toggle_caixa" data-corrosao-modo="caixa">
                   Canibalização de Caixa
                 </button>
-                <button type="button" class="btn-toggle-erosao" id="btn_toggle_bens"
-                  onclick="window.selecionarModoCorrosao('bens')">
+                <button type="button" class="btn-toggle-erosao" id="btn_toggle_bens" data-corrosao-modo="bens">
                   Bens e Tempo
                 </button>
               </div>
@@ -732,7 +728,7 @@
       <!-- CONTAINER NOTAS PÁGINA 1 -->
       <div class="container-notas-pagina" data-pagina="1"></div>
       <div class="no-print text-center" style="margin-top: 15px;">
-        <button type="button" class="btn-add-nota-pagina" onclick="adicionarObservacaoPagina(1)">+ Adicionar Observação
+        <button type="button" class="btn-add-nota-pagina" data-add-nota-pagina="1">+ Adicionar Observação
           nesta Página (Pág 1)</button>
       </div>
 
@@ -766,7 +762,7 @@
       <!-- CONTAINER NOTAS PÁGINA 2 -->
       <div class="container-notas-pagina" data-pagina="2"></div>
       <div class="no-print text-center" style="margin-top: 15px;">
-        <button type="button" class="btn-add-nota-pagina" onclick="adicionarObservacaoPagina(2)">+ Adicionar Observação
+        <button type="button" class="btn-add-nota-pagina" data-add-nota-pagina="2">+ Adicionar Observação
           nesta Página (Pág 2)</button>
       </div>
 
@@ -817,7 +813,7 @@
       <!-- CONTAINER NOTAS PÁGINA 3 -->
       <div class="container-notas-pagina" data-pagina="3"></div>
       <div class="no-print text-center" style="margin-top: 15px;">
-        <button type="button" class="btn-add-nota-pagina" onclick="adicionarObservacaoPagina(3)">+ Adicionar Observação
+        <button type="button" class="btn-add-nota-pagina" data-add-nota-pagina="3">+ Adicionar Observação
           nesta Página (Pág 3)</button>
       </div>
 
@@ -871,7 +867,7 @@
       <!-- CONTAINER NOTAS PÁGINA 4 -->
       <div class="container-notas-pagina" data-pagina="4"></div>
       <div class="no-print text-center" style="margin-top: 15px;">
-        <button type="button" class="btn-add-nota-pagina" onclick="adicionarObservacaoPagina(4)">+ Adicionar Observação
+        <button type="button" class="btn-add-nota-pagina" data-add-nota-pagina="4">+ Adicionar Observação
           nesta Página (Pág 4)</button>
       </div>
 
@@ -972,7 +968,7 @@
         <!-- CONTAINER NOTAS PÁGINA 5 -->
         <div class="container-notas-pagina" data-pagina="5"></div>
         <div class="no-print text-center" style="margin-top: 8px;">
-          <button type="button" class="btn-add-nota-pagina" onclick="adicionarObservacaoPagina(5)">+ Adicionar
+          <button type="button" class="btn-add-nota-pagina" data-add-nota-pagina="5">+ Adicionar
             Observação
             nesta Página (Pág 5)</button>
         </div>
@@ -1059,7 +1055,7 @@
       <!-- CONTAINER NOTAS PÁGINA 6 -->
       <div class="container-notas-pagina" data-pagina="6"></div>
       <div class="no-print text-center" style="margin-top: 8px;">
-        <button type="button" class="btn-add-nota-pagina" onclick="adicionarObservacaoPagina(6)">+ Adicionar Observação
+        <button type="button" class="btn-add-nota-pagina" data-add-nota-pagina="6">+ Adicionar Observação
           nesta Página (Pág 6)</button>
       </div>
 
@@ -1118,8 +1114,8 @@
             Relatório</h2>
         </div>
         <div class="modal-actions">
-          <button class="btn-secundario" onclick="fecharPreview()">Fechar</button>
-          <button onclick="gerarPDF()">Download PDF</button>
+          <button type="button" class="btn-secundario" id="btn_fechar_preview_pdf">Fechar</button>
+          <button type="button" id="btn_download_pdf_final">Download PDF</button>
         </div>
       </div>
       <div class="modal-body" id="modal-body-pdf">
@@ -1260,7 +1256,7 @@
   <script src="script/state.js?v=20261124a"></script>
   <script src="script/tributario_engine.js?v=20261215e"></script>
   <script src="script/tributario_charts.js?v=20261127a"></script>
-  <script src="script/tributario.js?v=20261127a"></script>
+  <script src="script/tributario.js?v=20261215f"></script>
   <script src="script/tributario_ia.js?v=20261215d"></script>
 </body>
 

@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Ritmo Wealth Pro — Planejamento Patrimonial</title>
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://dogyopoylekiqsahadlc.supabase.co wss://dogyopoylekiqsahadlc.supabase.co https://brasilapi.com.br https://olinda.bcb.gov.br https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://dogyopoylekiqsahadlc.supabase.co wss://dogyopoylekiqsahadlc.supabase.co https://brasilapi.com.br https://olinda.bcb.gov.br https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self';">
 
   <link rel="stylesheet" href="style/style.css?v=20261127a">
   <link rel="icon" type="image/png" href="img/RITMO.png">
@@ -21,7 +21,7 @@
   <!-- Supabase & Autenticação -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0" integrity="sha384-gnyZit14c5lnGcarmA166QQjjJXpucw25ogZXuwH3HxxY904zHkBqmxVpelsPorb" crossorigin="anonymous"></script>
   <script src="script/supabase_config.js?v=20261111c"></script>
-  <script src="script/auth.js?v=20261215e"></script>
+  <script src="script/auth.js?v=20261215f"></script>
 
   <link rel="stylesheet" href="style/nova_simulacao.css?v=20261127a">
 </head>
@@ -30,7 +30,7 @@
 
   <!-- Cinematic Intro -->
   <div id="cinematic-intro">
-    <button type="button" class="btn-skip-intro" id="btn_skip_intro" onclick="pularIntro()" title="Pular animação e ir direto ao formulário">
+    <button type="button" class="btn-skip-intro" id="btn_skip_intro" title="Pular animação e ir direto ao formulário">
       <span>Pular Abertura</span>
       <i data-lucide="chevron-right"></i>
     </button>
@@ -80,7 +80,7 @@
         <input type="date" id="data_reuniao">
       </div>
 
-      <button class="btn-iniciar" onclick="iniciarSimulacao()">
+      <button type="button" class="btn-iniciar" id="btn_iniciar_simulacao">
         Iniciar Simulação →
       </button>
 
@@ -98,7 +98,7 @@
     </div>
   </div>
 
-  <script src="script/nova_simulacao.js"></script>
+  <script src="script/nova_simulacao.js?v=20261215f"></script>
 
 </body>
 

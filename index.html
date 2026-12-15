@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Ritmo Wealth Pro — Dashboard de Relatórios</title>
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://dogyopoylekiqsahadlc.supabase.co wss://dogyopoylekiqsahadlc.supabase.co https://brasilapi.com.br https://olinda.bcb.gov.br https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://dogyopoylekiqsahadlc.supabase.co wss://dogyopoylekiqsahadlc.supabase.co https://brasilapi.com.br https://olinda.bcb.gov.br https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self';">
 
   <!-- Google Fonts -->
   <link
@@ -20,14 +20,14 @@
 
   <!-- Lucide Icons & Global UI helpers -->
   <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js" integrity="sha384-hJnF5AwidE18GSWTAGHv3ByzzvfNZ1Tcx5y1UUV3WkauuMCEzBJBMSwSt/PUPXnM" crossorigin="anonymous"></script>
-  <script src="script/global_ui.js?v=20261127a"></script>
+  <script src="script/global_ui.js?v=20261215f"></script>
   <script src="script/state.js?v=20261111b"></script>
 
   <!-- Banco de Dados (Supabase + Local Fallback) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0" integrity="sha384-gnyZit14c5lnGcarmA166QQjjJXpucw25ogZXuwH3HxxY904zHkBqmxVpelsPorb" crossorigin="anonymous"></script>
   <script src="script/supabase_config.js?v=20261111c"></script>
-  <script src="script/auth.js?v=20261215e"></script>
-  <script src="script/db.js?v=20261215e"></script>
+  <script src="script/auth.js?v=20261215f"></script>
+  <script src="script/db.js?v=20261215f"></script>
 </head>
 
 <body> <!-- NAVBAR -->
@@ -179,7 +179,7 @@
       <p class="floating-menu-desc">Governança, conformidade com a Lei 13.709 e direitos do titular.</p>
       
       <div class="floating-menu-items">
-        <button type="button" class="floating-menu-item primary-action" id="btn_floating_resumo" onclick="abrirResumoVisualLGPD()">
+        <button type="button" class="floating-menu-item primary-action" id="btn_floating_resumo">
           <div class="menu-item-icon" style="background: #f1f5f9; color: #0a1b37;">
             <i data-lucide="file-text"></i>
           </div>
@@ -189,7 +189,7 @@
           </div>
         </button>
 
-        <button type="button" class="floating-menu-item" id="btn_floating_terms" onclick="abrirModalPrivacidadeLGPD()">
+        <button type="button" class="floating-menu-item" id="btn_floating_terms">
           <div class="menu-item-icon" style="background: #f1f5f9; color: #0a1b37;">
             <i data-lucide="shield"></i>
           </div>
@@ -220,11 +220,11 @@
           </div>
         </div>
         <div class="toolbar-actions">
-          <button type="button" class="btn-toolbar-primary" id="btn_imprimir_lgpd" onclick="imprimirResumoLGPD()">
+          <button type="button" class="btn-toolbar-primary" id="btn_imprimir_lgpd">
             <i data-lucide="printer"></i>
             <span>Salvar em PDF / Imprimir</span>
           </button>
-          <button type="button" class="btn-toolbar-close" onclick="fecharResumoVisualLGPD()" aria-label="Fechar">
+          <button type="button" class="btn-toolbar-close" id="btn_fechar_resumo_lgpd" aria-label="Fechar">
             <i data-lucide="x"></i>
           </button>
         </div>
@@ -344,7 +344,7 @@
   </div>
 
   <!-- Scripts -->
-  <script src="script/dashboard.js?v=20261127a"></script>
+  <script src="script/dashboard.js?v=20261215f"></script>
 
 </body>
 

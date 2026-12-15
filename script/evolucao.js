@@ -11,6 +11,11 @@ let taxasMercado = {
 };
 
 window.onload = async function () {
+  const btnRecalcular = document.getElementById("btn_recalcular_evolucao");
+  if (btnRecalcular) btnRecalcular.addEventListener("click", () => calcular());
+  const btnResetar = document.getElementById("btn_resetar_evolucao");
+  if (btnResetar) btnResetar.addEventListener("click", () => resetar());
+
   // Puxa o total geral e os dados específicos
   const totalSalvo = sessionStorage.getItem("total_patrimonio");
   const dadosSalvos = sessionStorage.getItem("patrimonio_dados");

@@ -282,6 +282,12 @@ function salvarDados() {
 // CARREGAR DADOS
 // =========================
 window.onload = function () {
+  document.addEventListener("click", (e) => {
+    const tabBtn = e.target && e.target.closest ? e.target.closest("[data-tab-target]") : null;
+    if (tabBtn && tabBtn.dataset.tabTarget) {
+      trocarAbaFamiliar(tabBtn.dataset.tabTarget);
+    }
+  });
 
   const dados = JSON.parse(sessionStorage.getItem("familia"));
   if (!dados) return;

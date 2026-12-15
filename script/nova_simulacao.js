@@ -79,3 +79,8 @@
 
       window.location.href = 'patrimonio.html';
     }
+
+    const btnSkipIntroEl = document.getElementById('btn_skip_intro');
+    if (btnSkipIntroEl) btnSkipIntroEl.addEventListener('click', pularIntro);
+    const btnIniciarSimEl = document.getElementById('btn_iniciar_simulacao');
+    if (btnIniciarSimEl) btnIniciarSimEl.addEventListener('click', iniciarSimulacao);

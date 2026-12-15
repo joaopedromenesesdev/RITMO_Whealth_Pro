@@ -356,22 +356,35 @@ async function authObterUsuario() {
   }
 }
 
-// Remove caches locais sensiveis de sessoes anteriores; se userIdPreservado for informado, mantem apenas o backup desse titular
+// Remove caches locais sensiveis de sessoes anteriores.
+// Onda 3: relatorios_backup_* e vendas_backup_* nunca persistem em localStorage (apenas sessionStorage efemero).
 function authPurgarCachesLocaisUsuario(userIdPreservado = null) {
-  if (typeof localStorage === "undefined") return;
-  try {
-    localStorage.removeItem("pace_user_cache");
-    localStorage.removeItem("pace_invite_tokens");
-    const prefixoBackup = "relatorios_backup_";
-    const chavePreservada = userIdPreservado ? (prefixoBackup + String(userIdPreservado)) : null;
-    Object.keys(localStorage)
-      .filter(k => k.startsWith(prefixoBackup) && k !== chavePreservada)
-      .forEach(k => localStorage.removeItem(k));
-    if (!userIdPreservado) {
-      localStorage.removeItem("pace_usabilidade_acessos");
-      localStorage.removeItem("nome_assessor");
-    }
-  } catch (e) { }
+  const prefixosSensiveis = ["relatorios_backup_", "vendas_backup_"];
+  if (typeof localStorage !== "undefined") {
+    try {
+      localStorage.removeItem("pace_user_cache");
+      localStorage.removeItem("pace_invite_tokens");
+      Object.keys(localStorage)
+        .filter(k => prefixosSensiveis.some(p => k.startsWith(p)))
+        .forEach(k => localStorage.removeItem(k));
+      if (!userIdPreservado) {
+        localStorage.removeItem("pace_usabilidade_acessos");
+        localStorage.removeItem("nome_assessor");
+      }
+    } catch (e) { }
+  }
+  if (typeof sessionStorage !== "undefined") {
+    try {
+      Object.keys(sessionStorage)
+        .filter(k => {
+          const pref = prefixosSensiveis.find(p => k.startsWith(p));
+          if (!pref) return false;
+          if (!userIdPreservado) return true;
+          return k !== (pref + String(userIdPreservado));
+        })
+        .forEach(k => sessionStorage.removeItem(k));
+    } catch (e) { }
+  }
 }
 if (typeof window !== "undefined") {
   window.authPurgarCachesLocaisUsuario = authPurgarCachesLocaisUsuario;
@@ -733,7 +746,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (alertDiv) alertDiv.classList.add("hidden");
   }
 
-  function setModeForgot() {
+  function setModeForgot(e) {
+    if (e && typeof e.preventDefault === "function") e.preventDefault();
     isForgotPass = true;
     isResetMode = false;
     authLimparPendenciaAtivacao();
@@ -1101,7 +1115,7 @@ function renderizarNavAuth(user) {
   }
 
   wrapDiv.innerHTML = `
-    <button type="button" class="user-dropdown-trigger" id="user-dropdown-trigger" onclick="window.toggleUserDropdown(event)" title="${window.escapeHTML(email)}">
+    <button type="button" class="user-dropdown-trigger" id="user-dropdown-trigger" title="${window.escapeHTML(email)}">
       <div class="user-avatar-circle">${window.escapeHTML(initials)}</div>
       <span class="user-dropdown-name">${window.escapeHTML(userDisplayName)}</span>
       ${isMaster ? '<span class="badge-master">MASTER</span>' : ''}
@@ -1114,23 +1128,48 @@ function renderizarNavAuth(user) {
         <div class="ud-user-email">${window.escapeHTML(email)}</div>
       </div>
       ${isMaster ? `
-      <a href="javascript:void(0)" onclick="if (typeof window.abrirPainelUsabilidadeMaster === 'function') window.abrirPainelUsabilidadeMaster(); window.closeUserDropdown();" class="ud-item master-item" id="btn-nav-usabilidade-master">
+      <a href="#" class="ud-item master-item" id="btn-nav-usabilidade-master">
         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
         <span>Usabilidade do Sistema</span>
       </a>
       <div class="ud-divider"></div>
       ` : ''}
-      <a href="javascript:void(0)" onclick="limparTudo(); window.closeUserDropdown();" class="ud-item warning">
+      <a href="#" class="ud-item warning" id="btn-nav-limpar-simulacao">
         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
         <span>Limpar Simulação</span>
       </a>
       <div class="ud-divider"></div>
-      <a href="javascript:void(0)" onclick="authSair(); window.closeUserDropdown();" class="ud-item danger">
+      <a href="#" class="ud-item danger" id="btn-nav-sair-conta">
         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
         <span>Sair da Conta</span>
       </a>
     </div>
   `;
+
+  wrapDiv.querySelector("#user-dropdown-trigger")?.addEventListener("click", (e) => {
+    window.toggleUserDropdown(e);
+  });
+  wrapDiv.querySelector("#btn-nav-usabilidade-master")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    if (typeof window.abrirPainelUsabilidadeMaster === "function") {
+      window.abrirPainelUsabilidadeMaster();
+    }
+    window.closeUserDropdown();
+  });
+  wrapDiv.querySelector("#btn-nav-limpar-simulacao")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    if (typeof limparTudo === "function") {
+      limparTudo();
+    } else if (typeof window.limparTudo === "function") {
+      window.limparTudo();
+    }
+    window.closeUserDropdown();
+  });
+  wrapDiv.querySelector("#btn-nav-sair-conta")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    authSair();
+    window.closeUserDropdown();
+  });
 
   if (!isUpdate) {
     const userSlot = document.getElementById("nav-user-slot");
@@ -1140,6 +1179,233 @@ function renderizarNavAuth(user) {
       navbar.appendChild(wrapDiv);
     }
   }
+}
+
+// ─── Auto-Logout por Inatividade Amigável a Reuniões (2h + aviso 5 min antes) ─
+const AUTH_INATIVIDADE_TIMEOUT_MS = 2 * 60 * 60 * 1000; // 2 horas
+const AUTH_INATIVIDADE_AVISO_MS = 5 * 60 * 1000;        // Aviso 5 min antes
+
+function authCriarMonitorInatividade(opcoes = {}) {
+  const timeoutMs = Number(opcoes.timeoutMs) > 0 ? Number(opcoes.timeoutMs) : AUTH_INATIVIDADE_TIMEOUT_MS;
+  const avisoAntesMs = Math.min(
+    Number(opcoes.avisoAntesMs) >= 0 ? Number(opcoes.avisoAntesMs) : AUTH_INATIVIDADE_AVISO_MS,
+    Math.max(0, timeoutMs - 1000)
+  );
+  const onAviso = typeof opcoes.onAviso === "function" ? opcoes.onAviso : () => {};
+  const onOcultarAviso = typeof opcoes.onOcultarAviso === "function" ? opcoes.onOcultarAviso : () => {};
+  const onExpirar = typeof opcoes.onExpirar === "function" ? opcoes.onExpirar : () => {};
+  const agendar = typeof opcoes.setTimeoutFn === "function" ? opcoes.setTimeoutFn : setTimeout;
+  const cancelar = typeof opcoes.clearTimeoutFn === "function" ? opcoes.clearTimeoutFn : clearTimeout;
+
+  let timerAviso = null;
+  let timerLogout = null;
+  let ativo = false;
+  let avisoVisivel = false;
+  let expiraEmMs = 0;
+
+  const limparTimers = () => {
+    if (timerAviso !== null) {
+      cancelar(timerAviso);
+      timerAviso = null;
+    }
+    if (timerLogout !== null) {
+      cancelar(timerLogout);
+      timerLogout = null;
+    }
+  };
+
+  const reiniciar = () => {
+    if (!ativo) return;
+    limparTimers();
+    if (avisoVisivel) {
+      avisoVisivel = false;
+      onOcultarAviso();
+    }
+    expiraEmMs = Date.now() + timeoutMs;
+    const atrasoAviso = Math.max(0, timeoutMs - avisoAntesMs);
+    timerAviso = agendar(() => {
+      avisoVisivel = true;
+      onAviso(avisoAntesMs, expiraEmMs);
+    }, atrasoAviso);
+    timerLogout = agendar(() => {
+      ativo = false;
+      avisoVisivel = false;
+      limparTimers();
+      onOcultarAviso();
+      onExpirar();
+    }, timeoutMs);
+  };
+
+  const iniciar = () => {
+    if (ativo) return;
+    ativo = true;
+    reiniciar();
+  };
+
+  const parar = () => {
+    ativo = false;
+    avisoVisivel = false;
+    limparTimers();
+    onOcultarAviso();
+  };
+
+  const registrarAtividade = () => {
+    // Quando o aviso final já está aberto, exige clique explícito em "Continuar conectado"
+    if (!ativo || avisoVisivel) return;
+    reiniciar();
+  };
+
+  return {
+    iniciar,
+    parar,
+    reiniciar,
+    registrarAtividade,
+    estaAtivo: () => ativo,
+    estaEmAviso: () => avisoVisivel,
+    getConfig: () => ({ timeoutMs, avisoAntesMs })
+  };
+}
+
+let _monitorInatividadeGlobal = null;
+
+function _obterOuCriarModalInatividade(onContinuar, onSairAgora) {
+  let overlay = document.getElementById("pace_inatividade_modal");
+  if (overlay) return overlay;
+
+  overlay = document.createElement("div");
+  overlay.id = "pace_inatividade_modal";
+  overlay.setAttribute("role", "dialog");
+  overlay.setAttribute("aria-modal", "true");
+  overlay.setAttribute("aria-labelledby", "pace_inat_titulo");
+  overlay.style.cssText = [
+    "position:fixed", "inset:0", "z-index:99999", "display:none",
+    "align-items:center", "justify-content:center", "padding:20px",
+    "background:rgba(7,18,38,0.62)", "backdrop-filter:blur(4px)"
+  ].join(";");
+
+  const card = document.createElement("div");
+  card.style.cssText = [
+    "width:100%", "max-width:420px", "background:#ffffff", "color:#0a1b37",
+    "border-radius:14px", "padding:24px", "box-shadow:0 24px 48px rgba(7,18,38,0.28)",
+    "font-family:'Inter','Outfit',sans-serif", "border:1px solid #e2e8f0"
+  ].join(";");
+
+  const titulo = document.createElement("h3");
+  titulo.id = "pace_inat_titulo";
+  titulo.textContent = "Sessão próxima de expirar";
+  titulo.style.cssText = "margin:0 0 8px 0;font-size:18px;font-weight:700;color:#0a1b37;";
+
+  const desc = document.createElement("p");
+  desc.id = "pace_inat_desc";
+  desc.textContent = "Detectamos inatividade na plataforma. Por segurança, sua sessão será encerrada em 5 minutos.";
+  desc.style.cssText = "margin:0 0 18px 0;font-size:14px;line-height:1.5;color:#475569;";
+
+  const acoes = document.createElement("div");
+  acoes.style.cssText = "display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;";
+
+  const btnSair = document.createElement("button");
+  btnSair.type = "button";
+  btnSair.id = "btn_inatividade_sair";
+  btnSair.textContent = "Sair agora";
+  btnSair.style.cssText = "padding:10px 14px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#475569;font-size:13px;font-weight:600;cursor:pointer;";
+  btnSair.addEventListener("click", onSairAgora);
+
+  const btnContinuar = document.createElement("button");
+  btnContinuar.type = "button";
+  btnContinuar.id = "btn_inatividade_continuar";
+  btnContinuar.textContent = "Continuar conectado";
+  btnContinuar.style.cssText = "padding:10px 18px;border-radius:8px;border:none;background:#0a1b37;color:#ffffff;font-size:13px;font-weight:600;cursor:pointer;";
+  btnContinuar.addEventListener("click", onContinuar);
+
+  acoes.appendChild(btnSair);
+  acoes.appendChild(btnContinuar);
+  card.appendChild(titulo);
+  card.appendChild(desc);
+  card.appendChild(acoes);
+  overlay.appendChild(card);
+  document.body.appendChild(overlay);
+  return overlay;
+}
+
+function authIniciarMonitorInatividadeSessao() {
+  if (typeof window === "undefined" || typeof document === "undefined") return null;
+  if (_monitorInatividadeGlobal) return _monitorInatividadeGlobal;
+
+  let countdownInterval = null;
+  const limparCountdown = () => {
+    if (countdownInterval) {
+      clearInterval(countdownInterval);
+      countdownInterval = null;
+    }
+  };
+
+  const ocultarModal = () => {
+    limparCountdown();
+    const modal = document.getElementById("pace_inatividade_modal");
+    if (modal) modal.style.display = "none";
+  };
+
+  const executarLogoutSeguro = async () => {
+    ocultarModal();
+    try {
+      if (
+        typeof window.dbAutoSalvarExecutar === "function" &&
+        sessionStorage.getItem("modo_auditoria_master") !== "true" &&
+        sessionStorage.getItem("familia")
+      ) {
+        await window.dbAutoSalvarExecutar();
+      }
+    } catch (e) { }
+    await authSair();
+  };
+
+  const monitor = authCriarMonitorInatividade({
+    timeoutMs: AUTH_INATIVIDADE_TIMEOUT_MS,
+    avisoAntesMs: AUTH_INATIVIDADE_AVISO_MS,
+    onAviso: (_avisoMs, expiraEmMs) => {
+      const modal = _obterOuCriarModalInatividade(
+        () => monitor.reiniciar(),
+        () => { executarLogoutSeguro(); }
+      );
+      const desc = document.getElementById("pace_inat_desc");
+      const atualizarTexto = () => {
+        if (!desc) return;
+        const restanteSeg = Math.max(0, Math.ceil((expiraEmMs - Date.now()) / 1000));
+        const mins = Math.floor(restanteSeg / 60);
+        const segs = String(restanteSeg % 60).padStart(2, "0");
+        desc.textContent = `Detectamos inatividade na plataforma. Por segurança, sua sessão será encerrada automaticamente em ${mins}:${segs}.`;
+      };
+      atualizarTexto();
+      limparCountdown();
+      countdownInterval = setInterval(atualizarTexto, 1000);
+      modal.style.display = "flex";
+    },
+    onOcultarAviso: ocultarModal,
+    onExpirar: () => { executarLogoutSeguro(); }
+  });
+
+  let ultimoSinal = 0;
+  const notificarAtividade = () => {
+    const agora = Date.now();
+    if (agora - ultimoSinal < 5000) return;
+    ultimoSinal = agora;
+    monitor.registrarAtividade();
+  };
+
+  ["pointerdown", "keydown", "scroll", "touchstart", "click"].forEach((evt) => {
+    window.addEventListener(evt, notificarAtividade, { passive: true });
+  });
+
+  monitor.iniciar();
+  _monitorInatividadeGlobal = monitor;
+  return monitor;
+}
+
+if (typeof window !== "undefined") {
+  window.AUTH_INATIVIDADE_TIMEOUT_MS = AUTH_INATIVIDADE_TIMEOUT_MS;
+  window.AUTH_INATIVIDADE_AVISO_MS = AUTH_INATIVIDADE_AVISO_MS;
+  window.authCriarMonitorInatividade = authCriarMonitorInatividade;
+  window.authIniciarMonitorInatividadeSessao = authIniciarMonitorInatividadeSessao;
 }
 
 // Roteamento defensivo para paginas protegidas (fora de login.html)
@@ -1174,9 +1440,13 @@ if (typeof window !== "undefined" && typeof document !== "undefined" && window.l
     authProtegerRota().then(user => {
       if (user) {
         if (document.readyState === "loading") {
-          document.addEventListener("DOMContentLoaded", () => renderizarNavAuth(user));
+          document.addEventListener("DOMContentLoaded", () => {
+            renderizarNavAuth(user);
+            authIniciarMonitorInatividadeSessao();
+          });
         } else {
           renderizarNavAuth(user);
+          authIniciarMonitorInatividadeSessao();
         }
       }
     });
@@ -1186,6 +1456,8 @@ if (typeof window !== "undefined" && typeof document !== "undefined" && window.l
 // Exportacao para testes unitarios em Node.js
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
+    AUTH_INATIVIDADE_TIMEOUT_MS,
+    AUTH_INATIVIDADE_AVISO_MS,
     authIsMaster,
     authPurgarCachesLocaisUsuario,
     authEhPaginaLogin,
@@ -1194,7 +1466,8 @@ if (typeof module !== "undefined" && module.exports) {
     authAnalisarParametrosUrlAuth,
     authFormatarMensagemErroUrl,
     authObterBaseUrlLogin,
-    authConstruirRedirectLoginComAuth
+    authConstruirRedirectLoginComAuth,
+    authCriarMonitorInatividade
   };
 }
 

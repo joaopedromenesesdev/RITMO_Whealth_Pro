@@ -1718,12 +1718,13 @@
       const htmlPartilhaXss = tribSandbox._montarListaPartilhaHTML(["<img src=x onerror=alert(1)>"], [1000], ["red;\" onclick=alert(1)"], 1000);
       assert(!htmlPartilhaXss.includes("<img") && !htmlPartilhaXss.includes("onclick="), "_montarListaPartilhaHTML neutraliza HTML e atributos em labels/cores");
 
-      // 2. Purga seletiva de caches em localStorage (sem afetar sessao ativa)
+      // 2. Purga completa de caches sensiveis em localStorage (Onda 3: zero relatorios_backup_* / vendas_backup_* em localStorage)
       const lsMap = new Map([
         ["pace_user_cache", "{\"role\":\"master\"}"],
         ["pace_invite_tokens", "[]"],
         ["relatorios_backup_user-a", "[1]"],
         ["relatorios_backup_user-b", "[2]"],
+        ["vendas_backup_user-a", "[3]"],
         ["pace_usabilidade_acessos", "{\"x\":1}"],
         ["nome_assessor", "Fulano"],
         ["theme", "dark"]
@@ -1744,10 +1745,10 @@
       });
       try {
         authMod40.authPurgarCachesLocaisUsuario("user-a");
-        assert(lsMap.has("relatorios_backup_user-a") && !lsMap.has("relatorios_backup_user-b"), "Login de user-a preserva backup proprio e remove backup de user-b");
+        assert(!lsMap.has("relatorios_backup_user-a") && !lsMap.has("relatorios_backup_user-b") && !lsMap.has("vendas_backup_user-a"), "Login purga todos os backups legados de relatorios e vendas do localStorage");
         assert(!lsMap.has("pace_user_cache") && lsMap.get("theme") === "dark", "Purga seletiva limpa pace_user_cache mantendo preferencias de tema");
         authMod40.authPurgarCachesLocaisUsuario(null);
-        assert(!lsMap.has("relatorios_backup_user-a") && !lsMap.has("pace_usabilidade_acessos") && !lsMap.has("nome_assessor"), "Logout purga todos os backups, usabilidade local e nome_assessor");
+        assert(!lsMap.has("pace_usabilidade_acessos") && !lsMap.has("nome_assessor"), "Logout purga usabilidade local e nome_assessor");
       } finally {
         if (originalLS === undefined) delete globalThis.localStorage;
         else globalThis.localStorage = originalLS;
@@ -3521,6 +3522,177 @@
         !authSrc55.includes('.from("invites")\n        .select("*")') &&
         !authSrc55.includes(".from('invites').update("),
         "Onda2[Frontend auth.js & engine]: zero MASTER_UIDS/UUIDs hardcoded, sem fallback direto na tabela invites e cadastro via aceitar-convite"
+      );
+    }
+
+    // ── TESTE 56: Hardening Onda 3 (CSP Sem unsafe-inline, Zero Backup em localStorage, Auto-Logout 2h e LGPD Fiscal-Safe) ──
+    if (typeof require === "function") {
+      console.log("\nTeste 56: Hardening Onda 3 (CSP Sem unsafe-inline, Zero localStorage Backup, Auto-Logout 2h e LGPD)");
+      const fs56 = require("fs");
+      const path56 = require("path");
+      const vm56 = require("vm");
+      const root56 = path56.resolve(__dirname, "..");
+
+      const htmlAlvos56 = [
+        "index.html", "login.html", "patrimonio.html", "familiar.html",
+        "evolucao.html", "nova_simulacao.html", "tributario.html", "termos_privacidade.html"
+      ];
+      const jsAlvos56 = fs56.readdirSync(path56.join(root56, "script"))
+        .filter((f) => f.endsWith(".js"))
+        .map((f) => path56.join("script", f));
+
+      const reHtmlInlineOn = /\bon(click|change|input|submit|keydown|keyup|keypress|focus|blur|error|load|mouseover|mouseout)\s*=/i;
+      const reJsAttrInlineOn = /\bon(click|change|input|submit|keydown|keyup|keypress|focus|blur|error|load|mouseover|mouseout)\s*=\s*["']/i;
+      const reInlineScriptTag = /<script(?![^>]*\bsrc=)[^>]*>/i;
+      const reJsProto = /javascript:/i;
+      const reUnsafeScriptSrc = /script-src[^;]*'unsafe-inline'/i;
+
+      // 1. Zero handlers inline, zero <script> inline, zero javascript: URLs e zero 'unsafe-inline' em script-src
+      const headers56 = fs56.readFileSync(path56.join(root56, "_headers"), "utf8");
+      assert(
+        !reUnsafeScriptSrc.test(headers56),
+        "Onda3[CSP _headers]: script-src sem 'unsafe-inline'"
+      );
+
+      const violacoesHtml56 = [];
+      htmlAlvos56.forEach((arq) => {
+        const c = fs56.readFileSync(path56.join(root56, arq), "utf8");
+        if (reHtmlInlineOn.test(c)) violacoesHtml56.push(`${arq}: handler on*= inline`);
+        if (reInlineScriptTag.test(c)) violacoesHtml56.push(`${arq}: <script> inline`);
+        if (reJsProto.test(c)) violacoesHtml56.push(`${arq}: URL javascript:`);
+        if (reUnsafeScriptSrc.test(c)) violacoesHtml56.push(`${arq}: 'unsafe-inline' em script-src`);
+      });
+      assert(
+        violacoesHtml56.length === 0,
+        `Onda3[HTMLs Limpos]: zero handlers on*=, zero <script> inline, zero javascript: e zero unsafe-inline${violacoesHtml56.length ? " -> " + violacoesHtml56.join("; ") : ""}`
+      );
+
+      const violacoesJs56 = [];
+      jsAlvos56.forEach((rel) => {
+        const c = fs56.readFileSync(path56.join(root56, rel), "utf8");
+        try {
+          new vm56.Script(c, { filename: rel });
+        } catch (err) {
+          violacoesJs56.push(`${rel}: erro de sintaxe (${err.message})`);
+        }
+        if (reJsAttrInlineOn.test(c)) violacoesJs56.push(`${rel}: atributo on*= inline em template`);
+        if (reJsProto.test(c)) violacoesJs56.push(`${rel}: URL javascript:`);
+      });
+      assert(
+        violacoesJs56.length === 0,
+        `Onda3[JS Limpos & Sintaxe]: 100% dos scripts com sintaxe válida e zero handlers on*= ou javascript: em templates${violacoesJs56.length ? " -> " + violacoesJs56.join("; ") : ""}`
+      );
+
+      // 2. Zero persistência de relatorios_backup_* e vendas_backup_* em localStorage (usa sessionStorage efêmero)
+      const dbMod56 = require("../script/db.js");
+      const lsStore56 = new Map([["relatorios_backup_u1", "[1]"], ["vendas_backup_u1", "[2]"]]);
+      const ssStore56 = new Map();
+      const makeStorageProxy = (mapRef) => new Proxy({}, {
+        get(_, prop) {
+          if (prop === "getItem") return (k) => (mapRef.has(k) ? mapRef.get(k) : null);
+          if (prop === "setItem") return (k, v) => mapRef.set(k, String(v));
+          if (prop === "removeItem") return (k) => mapRef.delete(k);
+          if (prop === "clear") return () => mapRef.clear();
+          return undefined;
+        },
+        ownKeys() { return Array.from(mapRef.keys()); },
+        getOwnPropertyDescriptor(_, k) {
+          if (mapRef.has(k)) return { enumerable: true, configurable: true, value: mapRef.get(k) };
+          return undefined;
+        }
+      });
+      const prevLs56 = globalThis.localStorage;
+      const prevSs56 = globalThis.sessionStorage;
+      globalThis.localStorage = makeStorageProxy(lsStore56);
+      globalThis.sessionStorage = makeStorageProxy(ssStore56);
+      try {
+        dbMod56._salvarBackupLocal("u1", [{ id: "r1", nomeCliente: "Ana" }]);
+        dbMod56._salvarBackupLocalVendas("u1", [{ id: "v1", valorVenda: 5000 }]);
+        assert(
+          !lsStore56.has("relatorios_backup_u1") &&
+          !lsStore56.has("vendas_backup_u1") &&
+          ssStore56.has("relatorios_backup_u1") &&
+          ssStore56.has("vendas_backup_u1") &&
+          dbMod56._obterBackupLocal("u1").length === 1 &&
+          dbMod56._obterBackupLocalVendas("u1").length === 1,
+          "Onda3[Storage Efêmero]: backups de relatórios e vendas gravam exclusivamente em sessionStorage e purgam legado do localStorage"
+        );
+      } finally {
+        if (prevLs56 === undefined) delete globalThis.localStorage;
+        else globalThis.localStorage = prevLs56;
+        if (prevSs56 === undefined) delete globalThis.sessionStorage;
+        else globalThis.sessionStorage = prevSs56;
+      }
+
+      // 3. Auto-Logout por Inatividade (2h + aviso 5 min antes + botão Continuar conectado)
+      const authMod56 = require("../script/auth.js");
+      assert(
+        authMod56.AUTH_INATIVIDADE_TIMEOUT_MS === 2 * 60 * 60 * 1000 &&
+        authMod56.AUTH_INATIVIDADE_AVISO_MS === 5 * 60 * 1000,
+        "Onda3[Auto-Logout Config]: timeout padrão de 2 horas e aviso prévio de 5 minutos"
+      );
+
+      let avisoDisparado = 0;
+      let avisoOcultado = 0;
+      let expirado = 0;
+      const timersFake = new Map();
+      let nextTimerId = 1;
+      const monitorTeste = authMod56.authCriarMonitorInatividade({
+        timeoutMs: 120000,
+        avisoAntesMs: 30000,
+        onAviso: () => { avisoDisparado++; },
+        onOcultarAviso: () => { avisoOcultado++; },
+        onExpirar: () => { expirado++; },
+        setTimeoutFn: (fn, delay) => {
+          const tid = nextTimerId++;
+          timersFake.set(tid, { fn, delay });
+          return tid;
+        },
+        clearTimeoutFn: (tid) => { timersFake.delete(tid); }
+      });
+
+      monitorTeste.iniciar();
+      const delaysIniciais = Array.from(timersFake.values()).map((t) => t.delay).sort((a, b) => a - b);
+      // Dispara aviso
+      const avisoTask = Array.from(timersFake.values()).find((t) => t.delay === 90000);
+      avisoTask.fn();
+      const emAvisoAntesContinuar = monitorTeste.estaEmAviso();
+      // Clica em "Continuar conectado" -> chama reiniciar()
+      monitorTeste.reiniciar();
+      const emAvisoAposContinuar = monitorTeste.estaEmAviso();
+      // Dispara expiração final
+      const logoutTask = Array.from(timersFake.values()).find((t) => t.delay === 120000);
+      logoutTask.fn();
+
+      assert(
+        delaysIniciais[0] === 90000 &&
+        delaysIniciais[1] === 120000 &&
+        avisoDisparado === 1 &&
+        emAvisoAntesContinuar === true &&
+        emAvisoAposContinuar === false &&
+        avisoOcultado >= 1 &&
+        expirado === 1,
+        "Onda3[Auto-Logout Fluxo]: dispara aviso prévio, reseta corretamente ao continuar conectado e encerra sessão ao expirar"
+      );
+
+      // 4. Migration LGPD fiscal-safe + revogação global de sessão no cliente
+      const sqlLgpd56 = fs56.readFileSync(
+        path56.join(root56, "supabase/migrations/2026121502_onda3_lgpd_exclusao_completa.sql"),
+        "utf8"
+      ).toLowerCase();
+      const dbSrc56 = fs56.readFileSync(path56.join(root56, "script/db.js"), "utf8");
+      assert(
+        sqlLgpd56.includes("create or replace function public.solicitar_exclusao_meus_dados()") &&
+        sqlLgpd56.includes("update public.vendas") &&
+        sqlLgpd56.includes("titular anonimizado lgpd") &&
+        !sqlLgpd56.includes("delete from public.vendas") &&
+        sqlLgpd56.includes("delete from public.relatorios") &&
+        sqlLgpd56.includes("update public.suporte_chamados") &&
+        sqlLgpd56.includes("update public.profiles") &&
+        sqlLgpd56.includes("exclusao_conta_lgpd") &&
+        sqlLgpd56.includes("revoke all on function public.solicitar_exclusao_meus_dados() from public, anon") &&
+        dbSrc56.includes('signOut({ scope: "global" })'),
+        "Onda3[LGPD Fiscal-Safe]: expurga relatorios, anonimiza vendas/suporte/profiles preservando integridade fiscal e audit_logs, e revoga sessão global"
       );
     }
 

@@ -251,37 +251,47 @@ async function dbRegistrarAuditLog(acao, relatorioId = null, detalhes = {}) {
   }
 }
 
-// Funções auxiliares para backup local em LocalStorage (Offline / Fallback)
+// Funções auxiliares para cache efêmero de sessão (sessionStorage — zero persistência em localStorage)
+function _purgarLegadoLocalStorageBackups(prefixo) {
+  if (typeof localStorage === "undefined") return;
+  try {
+    Object.keys(localStorage)
+      .filter(k => k.startsWith(prefixo))
+      .forEach(k => localStorage.removeItem(k));
+  } catch (e) { }
+}
+
 function _obterBackupLocal(userId) {
-  if (!userId) return [];
+  if (!userId || typeof sessionStorage === "undefined") return [];
   try {
     const key = `relatorios_backup_${userId}`;
-    const data = localStorage.getItem(key);
+    const data = sessionStorage.getItem(key);
     return data ? JSON.parse(data) : [];
   } catch (e) {
-    console.error("[_obterBackupLocal] Erro ao carregar backup local:", e);
+    console.error("[_obterBackupLocal] Erro ao carregar cache de sessão:", e);
     return [];
   }
 }
 
 function _limparBackupsDeOutrosUsuarios(userIdAtivo) {
-  if (typeof localStorage === "undefined" || !userIdAtivo) return;
+  _purgarLegadoLocalStorageBackups("relatorios_backup_");
+  if (typeof sessionStorage === "undefined" || !userIdAtivo) return;
   try {
     const chaveAtiva = `relatorios_backup_${userIdAtivo}`;
-    Object.keys(localStorage)
+    Object.keys(sessionStorage)
       .filter(k => k.startsWith("relatorios_backup_") && k !== chaveAtiva)
-      .forEach(k => localStorage.removeItem(k));
+      .forEach(k => sessionStorage.removeItem(k));
   } catch (e) { }
 }
 
 function _salvarBackupLocal(userId, relatorios) {
-  if (!userId) return;
+  if (!userId || typeof sessionStorage === "undefined") return;
   try {
     _limparBackupsDeOutrosUsuarios(userId);
     const key = `relatorios_backup_${userId}`;
-    localStorage.setItem(key, JSON.stringify(relatorios));
+    sessionStorage.setItem(key, JSON.stringify(relatorios));
   } catch (e) {
-    console.error("[_salvarBackupLocal] Erro ao salvar backup local:", e);
+    console.error("[_salvarBackupLocal] Erro ao salvar cache de sessão:", e);
   }
 }
 
@@ -701,18 +711,23 @@ async function dbSolicitarExclusaoConta() {
     const userId = session?.user?.id;
     if (!userId) throw new Error("Usuário não autenticado.");
 
-    // Tenta via RPC seguro do Supabase
+    // Tenta via RPC seguro do Supabase (anonimiza PII fiscal/suporte/perfil e expurga relatórios)
     const { error: rpcErr } = await window.supabaseClient.rpc("solicitar_exclusao_meus_dados");
     if (rpcErr) {
-      // Fallback: remove vendas e relatórios diretamente via RLS
-      await window.supabaseClient.from("vendas").delete().eq("user_id", userId);
-      await window.supabaseClient.from("relatorios").delete().eq("user_id", userId);
+      throw rpcErr;
     }
 
-    // Limpa backups locais e sessões do navegador
-    localStorage.removeItem(`relatorios_backup_${userId}`);
-    localStorage.removeItem(`vendas_backup_${userId}`);
-    sessionStorage.clear();
+    // Revoga sessões ativas em todos os dispositivos e limpa caches efêmeros/legados
+    try {
+      await window.supabaseClient.auth.signOut({ scope: "global" });
+    } catch (_) { }
+
+    _purgarLegadoLocalStorageBackups("relatorios_backup_");
+    _purgarLegadoLocalStorageBackups("vendas_backup_");
+    if (typeof window.authPurgarCachesLocaisUsuario === "function") {
+      window.authPurgarCachesLocaisUsuario(null);
+    }
+    if (typeof sessionStorage !== "undefined") sessionStorage.clear();
     return true;
   } catch (e) {
     console.error("[dbSolicitarExclusaoConta] Erro ao expurgar dados:", e);
@@ -927,36 +942,37 @@ function _mapearLinhaVendaSupabase(item, fallbackUserId = null) {
   };
 }
 
-// Funções auxiliares de backup local de vendas (isolado estritamente por userId)
+// Funções auxiliares de cache efêmero de vendas (sessionStorage — zero persistência em localStorage)
 function _limparBackupsVendasDeOutrosUsuarios(userIdAtivo) {
-  if (typeof localStorage === "undefined" || !userIdAtivo) return;
+  _purgarLegadoLocalStorageBackups("vendas_backup_");
+  if (typeof sessionStorage === "undefined" || !userIdAtivo) return;
   try {
     const chaveAtiva = `vendas_backup_${userIdAtivo}`;
-    Object.keys(localStorage)
+    Object.keys(sessionStorage)
       .filter(k => k.startsWith("vendas_backup_") && k !== chaveAtiva)
-      .forEach(k => localStorage.removeItem(k));
+      .forEach(k => sessionStorage.removeItem(k));
   } catch (e) { }
 }
 
 function _obterBackupLocalVendas(userId) {
-  if (typeof localStorage === "undefined" || !userId) return [];
+  if (typeof sessionStorage === "undefined" || !userId) return [];
   try {
-    const raw = localStorage.getItem(`vendas_backup_${userId}`);
+    const raw = sessionStorage.getItem(`vendas_backup_${userId}`);
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed : [];
   } catch (e) {
-    console.warn("[_obterBackupLocalVendas] Erro ao ler cache local de vendas:", e);
+    console.warn("[_obterBackupLocalVendas] Erro ao ler cache de sessão de vendas:", e);
     return [];
   }
 }
 
 function _salvarBackupLocalVendas(userId, vendas) {
-  if (typeof localStorage === "undefined" || !userId) return;
+  if (typeof sessionStorage === "undefined" || !userId) return;
   try {
     _limparBackupsVendasDeOutrosUsuarios(userId);
-    localStorage.setItem(`vendas_backup_${userId}`, JSON.stringify(Array.isArray(vendas) ? vendas : []));
+    sessionStorage.setItem(`vendas_backup_${userId}`, JSON.stringify(Array.isArray(vendas) ? vendas : []));
   } catch (e) {
-    console.warn("[_salvarBackupLocalVendas] Erro ao salvar cache local de vendas:", e);
+    console.warn("[_salvarBackupLocalVendas] Erro ao salvar cache de sessão de vendas:", e);
   }
 }
 
@@ -1744,7 +1760,11 @@ if (typeof module !== "undefined" && module.exports) {
     _descriptografarLotePayloads,
     dbRegistrarAuditLog,
     _limparBackupsDeOutrosUsuarios,
-    _limparBackupsVendasDeOutrosUsuarios
+    _limparBackupsVendasDeOutrosUsuarios,
+    _salvarBackupLocal,
+    _obterBackupLocal,
+    _salvarBackupLocalVendas,
+    _obterBackupLocalVendas
   };
 }
 

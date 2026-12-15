@@ -138,11 +138,15 @@ function renderizarBannerAuditoriaMaster() {
             <span style="background: #16386b; color: #f8fafc; font-weight: 700; font-size: 11px; padding: 3px 8px; border-radius: 4px; letter-spacing: 0.04em;">VISUALIZAÇÃO MASTER (SOMENTE LEITURA)</span>
             <span style="color: #cbd5e1;">Inspecionando simulação do Assessor: <strong style="color: #ffffff;">${esc(nomeAssessor)}</strong> — O auto-salvamento está desativado para preservar os dados originais.</span>
         </div>
-        <button type="button" onclick="sessionStorage.clear(); window.location.href='index.html';" style="background: #ffffff; color: #0a1b37; border: none; border-radius: 6px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;">
+        <button type="button" id="btn_sair_auditoria_master" style="background: #ffffff; color: #0a1b37; border: none; border-radius: 6px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;">
             Voltar ao Meu Dashboard
         </button>
     `;
     navbar.insertAdjacentElement("afterend", banner);
+    banner.querySelector("#btn_sair_auditoria_master")?.addEventListener("click", () => {
+        sessionStorage.clear();
+        window.location.href = "index.html";
+    });
 }
 
 // =========================
@@ -460,12 +464,13 @@ function inicializarWidgetSuporte() {
     wrapperBtn.className = 'floating-support-wrapper';
     wrapperBtn.id = 'floating_support_wrapper';
     wrapperBtn.innerHTML = `
-        <button type="button" class="floating-support-trigger" id="btn_trigger_support" onclick="window.abrirModalSuporte()" title="Suporte Técnico Pace Capital">
+        <button type="button" class="floating-support-trigger" id="btn_trigger_support" title="Suporte Técnico Pace Capital">
             <svg class="support-icon" xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
             <span>Suporte</span>
         </button>
     `;
     document.body.appendChild(wrapperBtn);
+    wrapperBtn.querySelector('#btn_trigger_support')?.addEventListener('click', () => window.abrirModalSuporte());
 
     // Injeta modal de atendimento
     const modalDiv = document.createElement('div');
@@ -481,12 +486,12 @@ function inicializarWidgetSuporte() {
                     <h3 class="support-modal-title" id="support_modal_title">Suporte Técnico</h3>
                     <p class="support-modal-subtitle">Envie sua dúvida ou relate uma inconsistência para a equipe técnica da Pace Capital.</p>
                 </div>
-                <button type="button" class="support-modal-close" onclick="window.fecharModalSuporte()" aria-label="Fechar">
+                <button type="button" class="support-modal-close" id="btn_fechar_modal_suporte" aria-label="Fechar">
                     <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                 </button>
             </div>
 
-            <form id="form_suporte" onsubmit="window.enviarChamadoSuporte(event)">
+            <form id="form_suporte">
                 <div class="support-modal-body">
                     <div id="support_alert_msg" class="support-status-alert" style="display: none;"></div>
 
@@ -521,21 +526,21 @@ function inicializarWidgetSuporte() {
                         </div>
                         <div class="support-screenshot-wrapper" id="support_screenshot_wrapper">
                             <div id="support_screenshot_actions" class="support-screenshot-actions">
-                                <button type="button" class="support-btn-action" id="btn_capturar_tela" onclick="window.capturarPrintTela()">
+                                <button type="button" class="support-btn-action" id="btn_capturar_tela">
                                     <i data-lucide="camera"></i>
                                     <span>Capturar Tela da Página</span>
                                 </button>
-                                <button type="button" class="support-btn-action-secondary" onclick="document.getElementById('suporte_file_input').click()">
+                                <button type="button" class="support-btn-action-secondary" id="btn_anexar_print_suporte">
                                     <i data-lucide="paperclip"></i>
                                     <span>Anexar Imagem</span>
                                 </button>
-                                <input type="file" id="suporte_file_input" accept="image/png, image/jpeg, image/webp" style="display: none;" onchange="window.handleUploadPrint(event)">
+                                <input type="file" id="suporte_file_input" accept="image/png, image/jpeg, image/webp" style="display: none;">
                             </div>
                             <div id="support_screenshot_preview_container" class="support-screenshot-preview" style="display: none;">
                                 <img id="support_screenshot_img" src="" alt="Captura da tela">
                                 <div class="support-screenshot-info">
                                     <span class="support-screenshot-tag">Captura Anexada</span>
-                                    <button type="button" class="support-btn-remove-print" onclick="window.removerPrintTela()" title="Remover captura">
+                                    <button type="button" class="support-btn-remove-print" id="btn_remover_print_suporte" title="Remover captura">
                                         <i data-lucide="trash-2"></i>
                                         <span>Remover</span>
                                     </button>
@@ -547,7 +552,7 @@ function inicializarWidgetSuporte() {
                 </div>
 
                 <div class="support-modal-footer">
-                    <button type="button" class="support-btn-cancel" onclick="window.fecharModalSuporte()">Cancelar</button>
+                    <button type="button" class="support-btn-cancel" id="btn_cancelar_suporte">Cancelar</button>
                     <button type="submit" class="support-btn-submit" id="btn_enviar_suporte">
                         <span>Enviar Chamado</span>
                     </button>
@@ -556,6 +561,16 @@ function inicializarWidgetSuporte() {
         </div>
     `;
     document.body.appendChild(modalDiv);
+
+    modalDiv.querySelector('#btn_fechar_modal_suporte')?.addEventListener('click', () => window.fecharModalSuporte());
+    modalDiv.querySelector('#btn_cancelar_suporte')?.addEventListener('click', () => window.fecharModalSuporte());
+    modalDiv.querySelector('#form_suporte')?.addEventListener('submit', (e) => window.enviarChamadoSuporte(e));
+    modalDiv.querySelector('#btn_capturar_tela')?.addEventListener('click', () => window.capturarPrintTela());
+    modalDiv.querySelector('#btn_anexar_print_suporte')?.addEventListener('click', () => {
+        document.getElementById('suporte_file_input')?.click();
+    });
+    modalDiv.querySelector('#suporte_file_input')?.addEventListener('change', (e) => window.handleUploadPrint(e));
+    modalDiv.querySelector('#btn_remover_print_suporte')?.addEventListener('click', () => window.removerPrintTela());
 
     // Suporte a colar imagem (Ctrl+V) no modal
     modalDiv.addEventListener('paste', (e) => {
@@ -997,11 +1012,11 @@ function _criarModalUsabilidadeMasterDOM() {
             <p>Acompanhe quando cada usuário acessou a plataforma, quantos relatórios gerou e acesse qualquer planejamento.</p>
           </div>
           <div class="master-usability-header-actions">
-            <button type="button" class="master-btn-refresh" onclick="window.recarregarDadosUsabilidadeMaster()" title="Atualizar dados">
+            <button type="button" class="master-btn-refresh" id="btn_master_refresh_usabilidade" title="Atualizar dados">
               <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
               <span>Atualizar</span>
             </button>
-            <button type="button" class="master-btn-close" onclick="window.fecharPainelUsabilidadeMaster()" aria-label="Fechar painel">
+            <button type="button" class="master-btn-close" id="btn_master_close_usabilidade" aria-label="Fechar painel">
               <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
           </div>
@@ -1181,6 +1196,8 @@ function _criarModalUsabilidadeMasterDOM() {
     });
 
     // Bindings de navegação, filtros e delegação segura (anti-XSS)
+    overlay.querySelector("#btn_master_refresh_usabilidade")?.addEventListener("click", () => window.recarregarDadosUsabilidadeMaster());
+    overlay.querySelector("#btn_master_close_usabilidade")?.addEventListener("click", () => window.fecharPainelUsabilidadeMaster());
     overlay.querySelectorAll("[data-master-tab]").forEach(btn => {
         btn.addEventListener("click", () => {
             window.alternarAbaPainelMaster(btn.getAttribute("data-master-tab"));

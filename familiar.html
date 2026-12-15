@@ -7,7 +7,7 @@
   <title>Ritmo Wealth Pro — Estrutura Familiar</title>
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta http-equiv="Content-Security-Policy"
-    content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://dogyopoylekiqsahadlc.supabase.co wss://dogyopoylekiqsahadlc.supabase.co https://brasilapi.com.br https://olinda.bcb.gov.br https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self';">
+    content="default-src 'self' data: blob:; script-src 'self' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://dogyopoylekiqsahadlc.supabase.co wss://dogyopoylekiqsahadlc.supabase.co https://brasilapi.com.br https://olinda.bcb.gov.br https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self';">
 
   <link rel="stylesheet" href="style/style.css?v=20261127a">
   <link rel="icon" type="image/png" href="img/RITMO.png">
@@ -15,7 +15,7 @@
   <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"
     integrity="sha384-hJnF5AwidE18GSWTAGHv3ByzzvfNZ1Tcx5y1UUV3WkauuMCEzBJBMSwSt/PUPXnM"
     crossorigin="anonymous"></script>
-  <script src="script/global_ui.js?v=20261127a"></script>
+  <script src="script/global_ui.js?v=20261215f"></script>
   <script src="script/state.js?v=20261111b"></script>
 
   <!-- Supabase & Autenticação -->
@@ -23,8 +23,8 @@
     integrity="sha384-gnyZit14c5lnGcarmA166QQjjJXpucw25ogZXuwH3HxxY904zHkBqmxVpelsPorb"
     crossorigin="anonymous"></script>
   <script src="script/supabase_config.js?v=20261111c"></script>
-  <script src="script/auth.js?v=20261215e"></script>
-  <script src="script/db.js?v=20261215e"></script>
+  <script src="script/auth.js?v=20261215f"></script>
+  <script src="script/db.js?v=20261215f"></script>
   <link rel="stylesheet" href="style/familiar.css?v=20261127a">
 
   <!-- Google Fonts -->
@@ -65,17 +65,17 @@
       <!-- BARRA DE NAVEGAÇÃO DE ABAS -->
       <div class="tabs-nav-familiar">
         <button type="button" id="btn_tab_cliente" class="tab-btn-familiar active"
-          onclick="trocarAbaFamiliar('tab_cliente')">
+          data-tab-target="tab_cliente">
           <span class="tab-btn-titulo">Dados do Cliente</span>
         </button>
 
         <button type="button" id="btn_tab_sucessao" class="tab-btn-familiar"
-          onclick="trocarAbaFamiliar('tab_sucessao')">
+          data-tab-target="tab_sucessao">
           <span class="tab-btn-titulo">Herança & Sucessão</span>
         </button>
 
         <button type="button" id="btn_tab_organograma" class="tab-btn-familiar"
-          onclick="trocarAbaFamiliar('tab_organograma')">
+          data-tab-target="tab_organograma">
           <span class="tab-btn-titulo">Organograma Sucessório</span>
         </button>
       </div>
@@ -168,7 +168,7 @@
           </div>
 
           <div class="tab-pane-footer-nav" style="justify-content: flex-end;">
-            <button type="button" class="btn-tab-nav primary" onclick="trocarAbaFamiliar('tab_sucessao')">
+            <button type="button" class="btn-tab-nav primary" data-tab-target="tab_sucessao">
               <span>Próximo: Herança & Sucessão</span>
               <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none"
                 stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -279,7 +279,7 @@
           </div>
 
           <div class="tab-pane-footer-nav" style="justify-content: space-between;">
-            <button type="button" class="btn-tab-nav" onclick="trocarAbaFamiliar('tab_cliente')">
+            <button type="button" class="btn-tab-nav" data-tab-target="tab_cliente">
               <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none"
                 stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <line x1="19" y1="12" x2="5" y2="12" />
@@ -288,7 +288,7 @@
               <span>Anterior: Dados do Cliente</span>
             </button>
 
-            <button type="button" class="btn-tab-nav primary" onclick="trocarAbaFamiliar('tab_organograma')">
+            <button type="button" class="btn-tab-nav primary" data-tab-target="tab_organograma">
               <span>Próximo: Organograma Sucessório</span>
               <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none"
                 stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -323,7 +323,7 @@
 
           <!-- Navegação no rodapé da aba -->
           <div class="tab-pane-footer-nav" style="justify-content: space-between;">
-            <button type="button" class="btn-tab-nav" onclick="trocarAbaFamiliar('tab_sucessao')">
+            <button type="button" class="btn-tab-nav" data-tab-target="tab_sucessao">
               <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none"
                 stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <line x1="19" y1="12" x2="5" y2="12" />
@@ -360,7 +360,7 @@
     </div>
   </div>
 
-  <script src="script/familiar.js?v=20261111b"></script>
+  <script src="script/familiar.js?v=20261215f"></script>
 
 </body>
 

@@ -186,7 +186,7 @@ function adicionarEmpresa(dadosIniciais = null, aberta = true) {
   const card = document.createElement("div");
   card.className = `empresa_item empresa-accordion-card ${aberta ? "is-open" : ""}`;
   card.innerHTML = `
-    <div class="empresa-card-header" onclick="window.toggleEmpresaCard(this)">
+    <div class="empresa-card-header" data-pat-action="toggle-empresa-card">
       <div class="empresa-header-left">
         <div class="empresa-icon-box">
           <i data-lucide="building-2" style="width: 15px; height: 15px;"></i>
@@ -239,7 +239,7 @@ function adicionarEmpresa(dadosIniciais = null, aberta = true) {
           <span>Sua cota no patrimônio</span>
           <strong class="empresa-fatia-valor-texto">${fatiaInicialStr}</strong>
         </div>
-        <button type="button" class="btn-excluir-empresa" title="Remover empresa" onclick="removerEmpresa(event, this)">
+        <button type="button" class="btn-excluir-empresa" title="Remover empresa" data-pat-action="remover-empresa">
           <i data-lucide="trash-2" style="width: 13px; height: 13px;"></i>
           <span>Excluir</span>
         </button>
@@ -1388,7 +1388,7 @@ function renderizarInputsAtivosSemEstateTax(valoresSalvos = null, abrirModalSeMa
     container.innerHTML = `
       <div style="padding: 18px; text-align: center; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 8px; color: #64748b; font-size: 12.5px;">
         <p style="margin: 0 0 10px 0; font-weight: 500;">Nenhum ativo isento cadastrado no momento.</p>
-        <button type="button" class="btn-adicionar-ativo-isento" onclick="window.adicionarAtivoIsento()" style="max-width: 240px; margin: 0 auto;">
+        <button type="button" class="btn-adicionar-ativo-isento" data-pat-action="adicionar-ativo-isento" style="max-width: 240px; margin: 0 auto;">
           <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           <span>Adicionar Ativo Isento</span>
         </button>
@@ -1421,12 +1421,12 @@ function renderizarInputsAtivosSemEstateTax(valoresSalvos = null, abrirModalSeMa
     card.innerHTML = `
       <div class="ativo-isento-header">
         <span class="ativo-isento-label">${esc(labelAtivo)}</span>
-        <button type="button" class="btn-excluir-ativo-isento" onclick="window.removerAtivoIsento(${i})" title="Excluir este ativo">
+        <button type="button" class="btn-excluir-ativo-isento" data-pat-action="remover-ativo-isento" data-ativo-index="${i}" title="Excluir este ativo">
           <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
           <span>Excluir</span>
         </button>
       </div>
-      <select class="ativo-isento-select" onchange="salvarPatrimonio(); window.atualizarResumoPillAtivos(); window.atualizarDiagnosticoEstateTaxUI();">
+      <select class="ativo-isento-select">
         ${optionsHtml}
       </select>
     `;
@@ -1438,7 +1438,7 @@ function renderizarInputsAtivosSemEstateTax(valoresSalvos = null, abrirModalSeMa
     const btnAddWrapper = document.createElement("div");
     btnAddWrapper.style.marginTop = "2px";
     btnAddWrapper.innerHTML = `
-      <button type="button" class="btn-adicionar-ativo-isento" onclick="window.adicionarAtivoIsento()">
+      <button type="button" class="btn-adicionar-ativo-isento" data-pat-action="adicionar-ativo-isento">
         <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
         <span>Adicionar Outro Ativo Isento</span>
       </button>
@@ -1639,7 +1639,7 @@ function atualizarDiagnosticoEstateTaxUI() {
 
       ${linhasTabelaHtml ? `
         <div style="margin-top: 8px;">
-          <button type="button" class="btn-toggle-tabela-estate" onclick="window.toggleTabelaEstateTax(this)">
+          <button type="button" class="btn-toggle-tabela-estate" data-pat-action="toggle-tabela-estate">
             <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
             <span>Ver detalhamento das faixas progressivas aplicadas</span>
           </button>
@@ -1848,4 +1848,92 @@ document.addEventListener('revealed', (e) => {
       chart.update();
     }
   }
+});
+
+// Listeners seguros de patrimonio.html e templates dinâmicos (CSP estrita sem unsafe-inline)
+document.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("offshore_toggle")?.addEventListener("click", () => alternarMoedaOffshore());
+
+  const offshoreEl = document.getElementById("offshore");
+  if (offshoreEl) {
+    offshoreEl.addEventListener("input", () => {
+      formatar(offshoreEl);
+      atualizarBadgeOffshore();
+      salvarPatrimonio();
+    });
+  }
+
+  document.getElementById("tipo_conta_exterior")?.addEventListener("change", () => {
+    atualizarRegrasContaExterior();
+    salvarPatrimonio();
+  });
+
+  const cotaTicEl = document.getElementById("cota_falecido_tic");
+  if (cotaTicEl) {
+    cotaTicEl.addEventListener("input", () => {
+      const lbl = document.getElementById("label_val_cota_tic");
+      if (lbl) lbl.innerText = cotaTicEl.value + "%";
+      window.atualizarDiagnosticoEstateTaxUI();
+      salvarPatrimonio();
+    });
+  }
+
+  document.getElementById("qtd_ativos_sem_estate_tax")?.addEventListener("input", () => {
+    window.renderizarInputsAtivosSemEstateTax(null, true);
+    salvarPatrimonio();
+  });
+
+  document.getElementById("btn_editar_ativos_isentos")?.addEventListener("click", () => window.abrirModalAtivosIsentos());
+
+  const percSitusEl = document.getElementById("percentual_us_situs");
+  if (percSitusEl) {
+    percSitusEl.addEventListener("input", () => window.definirPercentualUSSitus(percSitusEl.value));
+  }
+
+  document.getElementById("btn_toggle_graficos")?.addEventListener("click", () => window.alternarVisualizacaoGraficos());
+  document.getElementById("btn_fechar_modal_ativos_x")?.addEventListener("click", () => window.fecharModalAtivosIsentos());
+  document.getElementById("btn_cancelar_modal_ativos")?.addEventListener("click", () => window.fecharModalAtivosIsentos());
+  document.getElementById("btn_confirmar_modal_ativos")?.addEventListener("click", () => window.confirmarAtivosIsentosModal());
+
+  document.addEventListener("click", (e) => {
+    const target = e.target;
+    if (!target || typeof target.closest !== "function") return;
+
+    const tabBtn = target.closest("[data-pat-tab]");
+    if (tabBtn) {
+      trocarAbaPatrimonio(tabBtn.getAttribute("data-pat-tab"));
+      return;
+    }
+
+    const presetBtn = target.closest(".btn-preset-situs[data-val]");
+    if (presetBtn) {
+      window.definirPercentualUSSitus(Number(presetBtn.getAttribute("data-val")));
+      return;
+    }
+
+    const actionEl = target.closest("[data-pat-action]");
+    if (!actionEl) return;
+    const action = actionEl.getAttribute("data-pat-action");
+    if (action === "toggle-empresa-card") {
+      window.toggleEmpresaCard(actionEl);
+    } else if (action === "remover-empresa") {
+      removerEmpresa(e, actionEl);
+    } else if (action === "adicionar-ativo-isento") {
+      window.adicionarAtivoIsento();
+    } else if (action === "remover-ativo-isento") {
+      const idx = Number(actionEl.getAttribute("data-ativo-index"));
+      if (Number.isFinite(idx)) window.removerAtivoIsento(idx);
+    } else if (action === "toggle-tabela-estate") {
+      window.toggleTabelaEstateTax(actionEl);
+    }
+  });
+
+  document.addEventListener("change", (e) => {
+    const sel = e.target && e.target.closest ? e.target.closest(".ativo-isento-select") : null;
+    if (sel) {
+      salvarPatrimonio();
+      window.atualizarResumoPillAtivos();
+      window.atualizarDiagnosticoEstateTaxUI();
+    }
+  });
 });

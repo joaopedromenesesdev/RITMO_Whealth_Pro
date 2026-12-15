@@ -5,6 +5,26 @@ Chart.register(ChartDataLabels);
 // CARREGAR DADOS
 // =========================
 window.onload = function () {
+  document.getElementById("uf_itcmd")?.addEventListener("change", () => atualizarITCMD());
+  document.getElementById("btn_ver_corrosao")?.addEventListener("click", () => window.alternarVisualizacaoCorrosao());
+  document.getElementById("btn_trocar_grafico")?.addEventListener("click", () => window.alternarGraficoCorrosao());
+  document.getElementById("btn_fechar_preview_pdf")?.addEventListener("click", () => fecharPreview());
+  document.getElementById("btn_download_pdf_final")?.addEventListener("click", () => gerarPDF());
+
+  document.addEventListener("click", (e) => {
+    const target = e.target;
+    if (!target || typeof target.closest !== "function") return;
+    const modoBtn = target.closest("[data-corrosao-modo]");
+    if (modoBtn) {
+      window.selecionarModoCorrosao(modoBtn.getAttribute("data-corrosao-modo"));
+      return;
+    }
+    const notaBtn = target.closest("[data-add-nota-pagina]");
+    if (notaBtn) {
+      const pag = Number(notaBtn.getAttribute("data-add-nota-pagina"));
+      if (Number.isFinite(pag)) adicionarObservacaoPagina(pag);
+    }
+  });
 
   let total = Number(sessionStorage.getItem("total_patrimonio")) || 0;
 

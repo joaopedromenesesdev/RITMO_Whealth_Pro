@@ -496,16 +496,16 @@ function renderizarRelatorios(relatorios, vendasScope = []) {
           </div>
         </div>
         <div class="report-card-footer">
-          <button class="btn-action danger-icon" onclick="excluirRelatorio('${safeId}')" title="Excluir Simulação">
+          <button type="button" class="btn-action danger-icon" data-report-action="excluir" data-relatorio-id="${escapeHTML(safeId)}" title="Excluir Simulação">
             <i data-lucide="trash-2"></i>
           </button>
           <button type="button" class="btn-action sale" data-action="registrar-venda-relatorio" data-relatorio-id="${escapeHTML(safeId)}" title="Registrar venda para este planejamento">
             <i data-lucide="badge-dollar-sign"></i> Venda
           </button>
-          <button class="btn-action secondary" onclick="editarSimulacao('${safeId}')">
+          <button type="button" class="btn-action secondary" data-report-action="editar" data-relatorio-id="${escapeHTML(safeId)}">
             <i data-lucide="edit-3"></i> Editar
           </button>
-          <button class="btn-action primary" onclick="visualizarPDF('${safeId}')">
+          <button type="button" class="btn-action primary" data-report-action="pdf" data-relatorio-id="${escapeHTML(safeId)}">
             <i data-lucide="file-text"></i> PDF
           </button>
         </div>
@@ -974,7 +974,7 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-// Fechar ao clicar no overlay escuro fora do container
+// Fechar ao clicar no overlay escuro fora do container + listeners seguros sem handlers inline
 document.addEventListener("DOMContentLoaded", () => {
   const modal = document.getElementById("modal_resumo_lgpd");
   if (modal) {
@@ -984,6 +984,22 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     });
   }
+
+  document.getElementById("btn_floating_resumo")?.addEventListener("click", () => abrirResumoVisualLGPD());
+  document.getElementById("btn_floating_terms")?.addEventListener("click", () => abrirModalPrivacidadeLGPD());
+  document.getElementById("btn_imprimir_lgpd")?.addEventListener("click", () => imprimirResumoLGPD());
+  document.getElementById("btn_fechar_resumo_lgpd")?.addEventListener("click", () => fecharResumoVisualLGPD());
+
+  document.addEventListener("click", (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest("[data-report-action]") : null;
+    if (!btn) return;
+    const action = btn.getAttribute("data-report-action");
+    const relId = btn.getAttribute("data-relatorio-id");
+    if (!relId) return;
+    if (action === "excluir") excluirRelatorio(relId);
+    else if (action === "editar") editarSimulacao(relId);
+    else if (action === "pdf") visualizarPDF(relId);
+  });
 });
 
 window.initFloatingPrivacyWidget = initFloatingPrivacyWidget;
