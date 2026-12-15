@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="style/style.css?v=20261127a">
 
   <!-- CSS SOMENTE DESSA PÁGINA -->
-  <link rel="stylesheet" href="style/tributario.css?v=20261127a">
+  <link rel="stylesheet" href="style/tributario.css?v=20261215b">
   <link rel="icon" type="image/png" href="img/RITMO.png">
 
   <!-- PDF -->
@@ -649,6 +649,11 @@
     <button type="button" id="btn_visualizar_relatorio_off" class="btn-pdf btn-pdf-off">
       Visualizar Relatório OFF
     </button>
+    <button type="button" id="btn_abrir_consultor_ia" class="btn-consultor-ia no-print" hidden
+      title="Uso exclusivo do assessor: prepara apresentação falada do Zeno">
+      <i data-lucide="sparkles" style="width: 16px; height: 16px;"></i>
+      <span>Falar com Zeno</span>
+    </button>
   </div>
 
   <br>
@@ -1123,10 +1128,140 @@
     </div>
   </div>
 
+  <!-- ===== MODAL CONSULTOR IA (EXCLUSIVO ASSESSOR / FORA DO PDF) ===== -->
+  <div id="modal_consultor_ia" class="modal-consultor-ia no-print" aria-hidden="true" role="dialog" aria-modal="true"
+    aria-labelledby="ia_modal_titulo">
+    <div class="modal-consultor-ia-dialog">
+      <div class="modal-consultor-ia-header">
+        <div class="ia-header-identidade">
+          <div class="ia-header-icone" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+              <line x1="12" x2="12" y1="19" y2="22" />
+            </svg>
+          </div>
+          <div>
+            <h2 id="ia_modal_titulo">Preparar Zeno (Exclusivo Assessor)</h2>
+            <p id="ia_modal_subtitulo">Escolha 1 ou no máximo 2 estratégias. O cliente verá apenas a apresentação final do Zeno.</p>
+          </div>
+        </div>
+        <div class="ia-header-acoes">
+          <button type="button" id="ia_btn_voltar_config" class="ia-btn-icon" hidden
+            title="Reconfigurar estratégias (Uso do Assessor)" aria-label="Reconfigurar estratégias">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3" />
+              <path
+                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+          </button>
+          <button type="button" id="ia_btn_fechar" class="ia-btn-icon" aria-label="Fechar janela">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- ETAPA 1: PREPARAÇÃO DISCRETA DO ASSESSOR -->
+      <div id="ia_etapa_preparacao" class="modal-consultor-ia-body">
+        <div class="ia-secao-topo">
+          <span class="ia-secao-label">Qual estratégia de preservação patrimonial o Zeno deve recomendar?</span>
+          <span id="ia_contador_estrategias" class="ia-contador-badge">0 de 2 selecionadas (mín. 1, máx. 2)</span>
+        </div>
+
+        <div id="ia_estrategias_lista" class="ia-estrategias-grid" role="group"
+          aria-label="Seleção de estratégias de preservação patrimonial"></div>
+
+        <div class="ia-config-row">
+          <div class="ia-field">
+            <label for="ia_select_voz">Estilo de Voz do Zeno</label>
+            <select id="ia_select_voz"></select>
+          </div>
+          <div class="ia-field ia-field-grow">
+            <label for="ia_observacao_assessor">Contexto opcional da reunião (somente para o Zeno)</label>
+            <input type="text" id="ia_observacao_assessor" maxlength="400" autocomplete="off"
+              placeholder="Ex.: Cliente quer evitar venda de imóveis e proteger a liquidez dos filhos">
+          </div>
+        </div>
+
+        <div id="ia_erro_preparacao" class="ia-alerta-erro" role="alert" hidden></div>
+
+        <div id="ia_loading_box" class="ia-loading-box" hidden>
+          <span class="ia-spinner" aria-hidden="true"></span>
+          <span>Zeno está analisando patrimônio, família e prejuízo tributário...</span>
+        </div>
+
+        <div class="ia-footer-prep">
+          <p class="ia-nota-privacidade">
+            A escolha acima não será exibida ao cliente. O Zeno falará em voz alta diretamente com ele usando os números reais da simulação.
+          </p>
+          <button type="button" id="ia_btn_gerar" class="ia-btn-primario" disabled>
+            Preparar Fala do Zeno
+          </button>
+        </div>
+      </div>
+
+      <!-- ETAPA 2: MODO APRESENTAÇÃO PARA O CLIENTE -->
+      <div id="ia_etapa_apresentacao" class="modal-consultor-ia-body ia-apresentacao-body" hidden>
+        <div id="ia_voice_orb_stage" class="ia-voice-stage">
+          <div class="ia-voice-orb" aria-hidden="true">
+            <div class="ia-voice-waves">
+              <span></span><span></span><span></span><span></span><span></span>
+            </div>
+          </div>
+          <h3 id="ia_apresentacao_titulo" class="ia-apresentacao-titulo">Recomendação de Preservação Patrimonial</h3>
+          <p id="ia_player_status_texto" class="ia-player-status">O Zeno finalizou a análise da sua simulação. Clique em ouvir para iniciar.</p>
+        </div>
+
+        <div id="ia_aviso_audio" class="ia-alerta-aviso" hidden></div>
+
+        <audio id="ia_audio_player" preload="auto"></audio>
+
+        <div id="ia_controles_audio" class="ia-audio-controls">
+          <button type="button" id="ia_btn_play_pause" class="ia-btn-play">Ouvir o Zeno</button>
+          <div class="ia-audio-timeline">
+            <span id="ia_audio_tempo_atual" class="ia-tempo">0:00</span>
+            <input type="range" id="ia_audio_progresso" min="0" max="100" step="0.1" value="0"
+              aria-label="Progresso da fala do Zeno">
+            <span id="ia_audio_tempo_total" class="ia-tempo">0:00</span>
+          </div>
+          <button type="button" id="ia_btn_velocidade" class="ia-btn-velocidade" title="Alterar velocidade de fala">
+            1.0x
+          </button>
+        </div>
+
+        <div class="ia-transcricao-actions">
+          <button type="button" id="ia_btn_ver_transcricao" class="ia-btn-ver-texto" aria-expanded="false"
+            aria-controls="ia_painel_transcricao">
+            Ver o que o Zeno falou
+          </button>
+        </div>
+
+        <div id="ia_painel_transcricao" class="ia-painel-transcricao" hidden>
+          <div class="ia-transcricao-bloco">
+            <h4>Transcrição Completa da Fala do Zeno</h4>
+            <div id="ia_transcricao_fala" class="ia-transcricao-fala"></div>
+          </div>
+          <div class="ia-transcricao-bloco">
+            <h4>Pontos-Chave da Recomendação</h4>
+            <ul id="ia_transcricao_pontos" class="ia-transcricao-pontos"></ul>
+          </div>
+          <div id="ia_transcricao_proximo_passo" class="ia-transcricao-proximo" hidden></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script src="script/state.js?v=20261124a"></script>
   <script src="script/tributario_engine.js?v=20261124a"></script>
   <script src="script/tributario_charts.js?v=20261127a"></script>
   <script src="script/tributario.js?v=20261127a"></script>
+  <script src="script/tributario_ia.js?v=20261215c"></script>
 </body>
 
 </html>

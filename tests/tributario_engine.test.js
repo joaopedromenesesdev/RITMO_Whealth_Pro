@@ -3202,6 +3202,101 @@
       );
     }
 
+    // TESTE 53: Consultor IA por Voz (Exclusivo Assessor, 1-2 Estratégias, LGPD e Segurança)
+    if (typeof require === "function") {
+      console.log("\nTeste 53: Consultor IA por Voz (Validação, LGPD e Blindagem)");
+      const fs53 = require("fs");
+      const path53 = require("path");
+      const tributarioIa = require("../script/tributario_ia.js");
+
+      // Validação de 1 a 2 estratégias dentre as 5 oficiais
+      assert(
+        Array.isArray(tributarioIa.ESTRATEGIAS_OFICIAIS) && tributarioIa.ESTRATEGIAS_OFICIAIS.length === 5,
+        "ConsultorIA[Catálogo]: expõe exatamente as 5 estratégias oficiais de preservação"
+      );
+
+      const selVazia = tributarioIa.validarSelecaoEstrategias([]);
+      const selUma = tributarioIa.validarSelecaoEstrategias(["seguro_com_reserva"]);
+      const selDuas = tributarioIa.validarSelecaoEstrategias(["seguro_com_reserva", "previdencia"]);
+      const selTres = tributarioIa.validarSelecaoEstrategias(["doacao_gradual", "doacao_avista", "previdencia"]);
+      const selInvalida = tributarioIa.validarSelecaoEstrategias(["estrategia_inventada"]);
+
+      assert(
+        selVazia.valido === false &&
+        selUma.valido === true && selUma.selecionadas.length === 1 &&
+        selDuas.valido === true && selDuas.selecionadas.length === 2 &&
+        selTres.valido === false &&
+        selInvalida.valido === false,
+        "ConsultorIA[Regra 1-2]: aceita somente 1 ou 2 estratégias válidas e rejeita 0, 3+ ou inválidas"
+      );
+
+      // LGPD: extrai apenas o primeiro nome sem sobrenomes/PII
+      assert(
+        tributarioIa.extrairPrimeiroNome("Carlos Eduardo Silva Souza") === "Carlos" &&
+        tributarioIa.extrairPrimeiroNome("") === "Cliente",
+        "ConsultorIA[LGPD]: envia apenas o primeiro nome do cliente à IA"
+      );
+
+      // Coleta completa do contexto da simulação
+      const memStore = new Map([
+        ["total_patrimonio", "5000000"],
+        ["patrimonio_dados", JSON.stringify({ rf: 800000, rv: 200000, apt: 2500000, casa: 1500000, prev: 0, offshore: 0 })],
+        ["familia", JSON.stringify({ nome: "Maria Clara Oliveira", estadoCivil: "casado", regime: "Comunhão Parcial", temFilhos: "sim", qtdFilhos: "2", idadesFilhos: ["15", "18"] })],
+        ["tributario_inputs", JSON.stringify({ uf: "SP", itcmd: 4, honorarios: 5, custas: 1.5, seguro_capital: 525000 })],
+        ["prejuizo_final", JSON.stringify({ prejuizoAtual: 525000, prejuizoProjetado: 890000, pctAtual: 10.5, pctProjetado: 10.5, baseAtual: 5000000, taxaTotal: 10.5 })]
+      ]);
+      const ctxIa = tributarioIa.coletarContextoSimulacao({
+        storage: { getItem: (k) => (memStore.has(k) ? memStore.get(k) : null) },
+        document: null
+      });
+
+      assert(
+        ctxIa.cliente_primeiro_nome === "Maria" &&
+        ctxIa.patrimonio.total_atual_brl === 5000000 &&
+        ctxIa.patrimonio.imoveis_brl === 4000000 &&
+        ctxIa.patrimonio.percentual_imobilizado === 80 &&
+        ctxIa.composicao_familiar.quantidade_filhos === 2 &&
+        ctxIa.prejuizo_tributario.prejuizo_atual_brl === 525000,
+        "ConsultorIA[Snapshot]: consolida patrimônio, família e prejuízo tributário com precisão e sem sobrenome"
+      );
+
+      // Auditoria estática: botão fora do PDF, zero innerHTML no módulo IA e Edge Function segura
+      const html53 = fs53.readFileSync(path53.join(__dirname, "../tributario.html"), "utf8");
+      const jsIa53 = fs53.readFileSync(path53.join(__dirname, "../script/tributario_ia.js"), "utf8");
+      const edgeIa53 = fs53.readFileSync(path53.join(__dirname, "../supabase/functions/parecer-ia/index.ts"), "utf8");
+
+      const posAreaRelatorio = html53.indexOf('id="area-relatorio"');
+      const posBtnIa = html53.indexOf('id="btn_abrir_consultor_ia"');
+      const posModalIa = html53.indexOf('id="modal_consultor_ia"');
+      const posFimRelatorio = html53.indexOf('id="modal-preview"');
+
+      assert(
+        posBtnIa > 0 && posBtnIa < posAreaRelatorio &&
+        posModalIa > posFimRelatorio &&
+        html53.includes('id="btn_abrir_consultor_ia" class="btn-consultor-ia no-print" hidden') &&
+        html53.includes('id="ia_btn_ver_transcricao"') &&
+        !jsIa53.includes("innerHTML") &&
+        !jsIa53.includes("GEMINI_API_KEY") &&
+        edgeIa53.includes('Deno.env.get("GEMINI_API_KEY")') &&
+        edgeIa53.includes("supabase.auth.getUser()") &&
+        edgeIa53.includes("PARECER_IA_DISPATCH") &&
+        edgeIa53.includes("store: false") &&
+        edgeIa53.includes("gemini-3.8-flash-tts"),
+        "ConsultorIA[Security & Arquitetura]: botão/modal fora do PDF, hidden por padrão, zero innerHTML, chave apenas na Edge Function com JWT + rate limit + store:false"
+      );
+      assert(
+        Array.isArray(tributarioIa.VOZES_DISPONIVEIS) &&
+        tributarioIa.VOZES_DISPONIVEIS.length === 2 &&
+        tributarioIa.VOZES_DISPONIVEIS.every((v) => v.id === "Charon" || v.id === "Orus") &&
+        html53.includes("Falar com Zeno") &&
+        html53.includes("Ver o que o Zeno falou") &&
+        edgeIa53.includes("Você é o Zeno") &&
+        !edgeIa53.includes('"Kore"') &&
+        !edgeIa53.includes('"Sulafat"'),
+        "ConsultorIA[Identidade Zeno & Voz Masculina]: nome Zeno aplicado na UI/Edge Function e somente vozes masculinas (Charon/Orus)"
+      );
+    }
+
     console.log("\n=================================================");
     console.log(`RESUMO DA SUÍTE DE TESTES:`);
     console.log(`   Total: ${totalTestes} | Passados: ${testesPassados} | Falhas: ${testesFalhados}`);
