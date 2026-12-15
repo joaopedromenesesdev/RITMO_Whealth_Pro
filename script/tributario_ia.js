@@ -622,34 +622,43 @@
         throw new Error((discursoData && discursoData.error) || "Resposta incompleta da IA. Tente novamente.");
       }
 
-      // Etapa 2: Síntese da voz natural em áudio WAV binário (com fallback gracioso para texto)
+      // Etapa 2: Síntese da voz natural em áudio WAV binário com token HMAC assinado (fallback gracioso para texto)
       definirEstadoCarregando(true, "Etapa 2/2 — Sintetizando a voz do Zeno...");
       let audioBlob = null;
       let audioAviso = null;
 
-      try {
-        const { data: audioData, error: audioError } = await client.functions.invoke("parecer-ia", {
-          body: {
-            acao: "audio",
-            fala_texto: discursoData.fala_texto,
-            voz: vozSelecionada
-          }
-        });
+      const audioToken = typeof discursoData.audio_token === "string" ? discursoData.audio_token.trim() : "";
+      if (!audioToken) {
+        audioAviso = "Áudio temporariamente indisponível; o parecer completo da IA já está pronto para leitura abaixo.";
+      } else {
+        try {
+          const { data: audioData, error: audioError } = await client.functions.invoke("parecer-ia", {
+            body: {
+              acao: "audio",
+              fala_texto: discursoData.fala_texto,
+              voz: vozSelecionada,
+              audio_token: audioToken
+            }
+          });
 
-        if (audioError) {
-          console.warn("[TributarioIA] Fallback para texto (áudio indisponível):", audioError);
-          audioAviso = "Áudio temporariamente indisponível; o parecer completo da IA já está pronto para leitura abaixo.";
-        } else if (audioData instanceof Blob && audioData.size > 44) {
-          audioBlob = new Blob([audioData], { type: "audio/wav" });
-        } else if (audioData && audioData.audio_base64) {
-          discursoData.audio_base64 = audioData.audio_base64;
-          discursoData.audio_mime_type = audioData.audio_mime_type || "audio/wav";
-        } else {
-          audioAviso = "Não foi possível carregar o áudio; o texto completo da IA está disponível abaixo.";
+          if (audioError) {
+            const detalheAudio = await extrairMensagemErroInvoke(audioError, "");
+            console.warn("[TributarioIA] Fallback para texto (áudio indisponível):", detalheAudio || audioError);
+            audioAviso = detalheAudio
+              ? `${detalheAudio} O parecer completo do Zeno já está pronto para leitura abaixo.`
+              : "Áudio temporariamente indisponível; o parecer completo da IA já está pronto para leitura abaixo.";
+          } else if (audioData instanceof Blob && audioData.size > 44) {
+            audioBlob = new Blob([audioData], { type: "audio/wav" });
+          } else if (audioData && audioData.audio_base64) {
+            discursoData.audio_base64 = audioData.audio_base64;
+            discursoData.audio_mime_type = audioData.audio_mime_type || "audio/wav";
+          } else {
+            audioAviso = "Não foi possível carregar o áudio; o texto completo da IA está disponível abaixo.";
+          }
+        } catch (audioErr) {
+          console.warn("[TributarioIA] Exceção na síntese de voz (fallback para texto):", audioErr);
+          audioAviso = "Áudio temporariamente indisponível; o texto completo da IA já está pronto para leitura abaixo.";
         }
-      } catch (audioErr) {
-        console.warn("[TributarioIA] Exceção na síntese de voz (fallback para texto):", audioErr);
-        audioAviso = "Áudio temporariamente indisponível; o texto completo da IA já está pronto para leitura abaixo.";
       }
 
       preencherApresentacao({

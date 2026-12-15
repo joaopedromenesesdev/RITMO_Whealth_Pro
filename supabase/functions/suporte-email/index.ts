@@ -5,37 +5,39 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const ALLOWED_ORIGIN = Deno.env.get("ALLOWED_ORIGIN") || "";
+const ALLOW_DEV_ORIGINS = (Deno.env.get("ALLOW_DEV_ORIGINS") || "false").toLowerCase() === "true";
 const DESTINATARIO_PADRAO = Deno.env.get("DESTINATARIO_EMAIL") || "suporte@pacecapital.com.br";
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") || "";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") || "";
+const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 
-const ALLOWED_ORIGINS_DEFAULT = [
+const ALLOWED_ORIGINS_PROD_DEFAULT = [
   "https://ritmo-wealth.pages.dev",
-  "https://joaopedromenesesdev.github.io",
-  "http://localhost",
-  "http://127.0.0.1"
+  "https://joaopedromenesesdev.github.io"
 ];
 
 function resolverOrigemPermitida(originHeader: string): string {
   const configuredList = ALLOWED_ORIGIN
     ? ALLOWED_ORIGIN.split(",").map(s => s.trim()).filter(Boolean)
     : [];
-  const whitelist = configuredList.length > 0 ? configuredList : ALLOWED_ORIGINS_DEFAULT;
+  const prodWhitelist = configuredList.length > 0 ? configuredList : ALLOWED_ORIGINS_PROD_DEFAULT;
 
   if (originHeader) {
-    for (const allowedBase of whitelist) {
-      if (originHeader === allowedBase) return originHeader;
-      if (
-        (allowedBase === "http://localhost" || allowedBase === "http://127.0.0.1") &&
-        /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(originHeader)
-      ) {
+    if (prodWhitelist.includes(originHeader)) {
+      return originHeader;
+    }
+    if (ALLOW_DEV_ORIGINS) {
+      if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(originHeader)) {
+        return originHeader;
+      }
+      if (/^https:\/\/[a-z0-9-]+\.ritmo-wealth\.pages\.dev$/i.test(originHeader)) {
         return originHeader;
       }
     }
   }
 
-  return whitelist[0] || "https://joaopedromenesesdev.github.io";
+  return prodWhitelist[0] || "https://ritmo-wealth.pages.dev";
 }
 
 function getCorsHeaders(req: Request) {
@@ -89,6 +91,9 @@ serve(async (req) => {
     const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       global: { headers: { Authorization: authHeader } }
     });
+    const supabaseAudit = SUPABASE_SERVICE_ROLE_KEY
+      ? createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } })
+      : supabase;
 
     const { data: { user }, error: authErr } = await supabase.auth.getUser();
     if (authErr || !user) {
@@ -98,25 +103,30 @@ serve(async (req) => {
       );
     }
 
-    // 3. Rate Limiting Atomico e Anti-Replay: maximo de 5 envios a cada 10 minutos por usuario
+    // 3. Rate Limiting Atomico Fail-Closed e Anti-Replay: maximo de 5 envios a cada 10 minutos por usuario
     const dezMinutosAtras = new Date(Date.now() - 10 * 60 * 1000).toISOString();
-    const { count: chamadosCount, error: countErr } = await supabase
+    const { count: chamadosCount, error: countErr } = await supabaseAudit
       .from("suporte_chamados")
       .select("id", { count: "exact", head: true })
       .eq("user_id", user.id)
       .gte("created_at", dezMinutosAtras);
 
-    const { count: dispatchCount, error: dispatchCountErr } = await supabase
+    const { count: dispatchCount, error: dispatchCountErr } = await supabaseAudit
       .from("audit_logs")
       .select("id", { count: "exact", head: true })
       .eq("user_id", user.id)
       .eq("acao", "SUPORTE_EMAIL_DISPATCH")
       .gte("created_at", dezMinutosAtras);
 
-    const enviosRecentes = Math.max(
-      (!countErr && typeof chamadosCount === "number") ? chamadosCount : 0,
-      (!dispatchCountErr && typeof dispatchCount === "number") ? dispatchCount : 0
-    );
+    if (countErr || dispatchCountErr || typeof chamadosCount !== "number" || typeof dispatchCount !== "number") {
+      console.error("[suporte-email] Falha fail-closed na consulta de rate limit:", countErr?.message || dispatchCountErr?.message);
+      return new Response(
+        JSON.stringify({ error: "Serviço de controle de cota indisponível. Tente novamente em instantes." }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 503 }
+      );
+    }
+
+    const enviosRecentes = Math.max(chamadosCount, dispatchCount);
 
     if (enviosRecentes >= 5) {
       return new Response(
@@ -125,14 +135,18 @@ serve(async (req) => {
       );
     }
 
-    // Registra tentativa atomica de despacho antes de prosseguir (bloqueia loop direto sem insercao)
-    const { error: dispatchAuditErr } = await supabase.from("audit_logs").insert([{
+    // Registra tentativa atomica fail-closed antes de prosseguir (bloqueia loop direto sem insercao)
+    const { error: dispatchAuditErr } = await supabaseAudit.from("audit_logs").insert([{
       user_id: user.id,
       acao: "SUPORTE_EMAIL_DISPATCH",
       detalhes: { origem: "edge_suporte_email" }
     }]);
     if (dispatchAuditErr) {
-      console.warn("[suporte-email] Aviso ao registrar trilha de rate limit em audit_logs:", dispatchAuditErr.message);
+      console.error("[suporte-email] Falha fail-closed ao gravar trilha de rate limit em audit_logs:", dispatchAuditErr.message);
+      return new Response(
+        JSON.stringify({ error: "Não foi possível registrar auditoria do envio. Operação bloqueada por segurança." }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 503 }
+      );
     }
 
     // 4. Leitura dos dados do chamado

@@ -3297,6 +3297,98 @@
       );
     }
 
+    // ── TESTE 54: Hardening Onda 1 (Edge Functions HMAC/Fail-Closed/Prompt-Injection/CORS + CSP Sem Wildcard) ──
+    if (typeof require === "function") {
+      console.log("\nTeste 54: Hardening Onda 1 (Edge Functions HMAC, Fail-Closed, Prompt Injection, CORS e CSP)");
+      const fs54 = require("fs");
+      const path54 = require("path");
+      const vm54 = require("vm");
+      const root54 = path54.resolve(__dirname, "..");
+
+      const parecerSrc = fs54.readFileSync(path54.join(root54, "supabase/functions/parecer-ia/index.ts"), "utf8");
+      const suporteSrc = fs54.readFileSync(path54.join(root54, "supabase/functions/suporte-email/index.ts"), "utf8");
+      const tribIaSrc = fs54.readFileSync(path54.join(root54, "script/tributario_ia.js"), "utf8");
+      const headersSrc = fs54.readFileSync(path54.join(root54, "_headers"), "utf8");
+
+      // 1. Sintaxe JS do cliente tributario_ia.js + envio de audio_token na Etapa 2
+      let tribIaSintaxeOk = false;
+      try {
+        new vm54.Script(tribIaSrc, { filename: "tributario_ia.js" });
+        tribIaSintaxeOk = true;
+      } catch (e) {
+        tribIaSintaxeOk = false;
+      }
+      assert(
+        tribIaSintaxeOk &&
+        tribIaSrc.includes("discursoData.audio_token") &&
+        tribIaSrc.includes("audio_token: audioToken"),
+        "Onda1[Cliente IA]: tributario_ia.js tem sintaxe válida e envia audio_token HMAC na Etapa 2"
+      );
+
+      // 2. parecer-ia: HMAC-SHA256 obrigatório + rate limit fail-closed em texto e áudio
+      assert(
+        parecerSrc.includes('Deno.env.get("PARECER_HMAC_SECRET")') &&
+        parecerSrc.includes("async function gerarAudioToken") &&
+        parecerSrc.includes("async function validarAudioToken") &&
+        parecerSrc.includes("comparacaoTempoConstante") &&
+        parecerSrc.includes("PARECER_IA_AUDIO_DISPATCH") &&
+        parecerSrc.includes("PARECER_IA_DISPATCH") &&
+        parecerSrc.includes("verificarERegistrarCotaIA") &&
+        !parecerSrc.includes("if (!countErr &&"),
+        "Onda1[parecer-ia HMAC & RateLimit]: token HMAC-SHA256 em audio e rate limit fail-closed em texto e áudio"
+      );
+
+      // 3. parecer-ia: defesa contra Prompt Injection (validação de schema + delimitadores + system_instruction)
+      assert(
+        parecerSrc.includes("function validarESanitizarSimulacao") &&
+        parecerSrc.includes("function sanitizarPrimeiroNomeCliente") &&
+        parecerSrc.includes("function sanitizarObservacaoAssessor") &&
+        parecerSrc.includes("<observacao_assessor_nao_confiavel>") &&
+        parecerSrc.includes("</observacao_assessor_nao_confiavel>") &&
+        parecerSrc.includes("SEGURANÇA CONTRA PROMPT INJECTION"),
+        "Onda1[Prompt Injection]: schema estrito de simulação, delimitadores de dados não confiáveis e system_instruction blindado"
+      );
+
+      // 4. suporte-email: rate limit fail-closed em consulta e auditoria
+      assert(
+        suporteSrc.includes("if (countErr || dispatchCountErr") &&
+        suporteSrc.includes("if (dispatchAuditErr)") &&
+        suporteSrc.includes("status: 503") &&
+        !suporteSrc.includes("(!countErr && typeof chamadosCount"),
+        "Onda1[suporte-email Fail-Closed]: bloqueia com HTTP 503 em erro de consulta ou gravação de cota"
+      );
+
+      // 5. CORS endurecido com ALLOW_DEV_ORIGINS em ambas Edge Functions
+      assert(
+        parecerSrc.includes('Deno.env.get("ALLOW_DEV_ORIGINS")') &&
+        parecerSrc.includes("if (ALLOW_DEV_ORIGINS)") &&
+        !parecerSrc.includes('"http://localhost"') &&
+        suporteSrc.includes('Deno.env.get("ALLOW_DEV_ORIGINS")') &&
+        suporteSrc.includes("if (ALLOW_DEV_ORIGINS)") &&
+        !suporteSrc.includes('"http://localhost"'),
+        "Onda1[CORS]: origens de dev/preview condicionadas a ALLOW_DEV_ORIGINS=true em parecer-ia e suporte-email"
+      );
+
+      // 6. CSP sem wildcard *.supabase.co em _headers e todos os 8 HTMLs
+      const htmlAlvos54 = [
+        "index.html", "login.html", "patrimonio.html", "familiar.html",
+        "evolucao.html", "nova_simulacao.html", "tributario.html", "termos_privacidade.html"
+      ];
+      assert(
+        !headersSrc.includes("*.supabase.co") &&
+        headersSrc.includes("https://dogyopoylekiqsahadlc.supabase.co wss://dogyopoylekiqsahadlc.supabase.co"),
+        "Onda1[CSP _headers]: remove wildcard *.supabase.co e fixa origem exata do projeto"
+      );
+      htmlAlvos54.forEach((arquivo) => {
+        const conteudoHtml = fs54.readFileSync(path54.join(root54, arquivo), "utf8");
+        assert(
+          !conteudoHtml.includes("*.supabase.co") &&
+          conteudoHtml.includes("https://dogyopoylekiqsahadlc.supabase.co wss://dogyopoylekiqsahadlc.supabase.co"),
+          `Onda1[CSP ${arquivo}]: remove wildcard *.supabase.co e fixa origem exata do projeto`
+        );
+      });
+    }
+
     console.log("\n=================================================");
     console.log(`RESUMO DA SUÍTE DE TESTES:`);
     console.log(`   Total: ${totalTestes} | Passados: ${testesPassados} | Falhas: ${testesFalhados}`);
