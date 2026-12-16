@@ -39,6 +39,22 @@
   ];
 
   const IDS_ESTRATEGIAS_VALIDOS = new Set(ESTRATEGIAS_OFICIAIS.map((e) => e.id));
+  const NIVEIS_EXPLICACAO = [
+    { id: "baixa", rotulo: "Baixa" },
+    { id: "media", rotulo: "Média" },
+    { id: "alta", rotulo: "Alta" }
+  ];
+  const IDS_NIVEIS_VALIDOS = new Set(NIVEIS_EXPLICACAO.map((n) => n.id));
+  const MAX_OBJECOES_SELECIONADAS = 3;
+  const OBJECOES_CATALOGO = [
+    { id: "deixar_para_depois", rotulo: "Deixar para depois" },
+    { id: "acha_caro_fluxo", rotulo: "Acha caro / impacto no fluxo" },
+    { id: "vender_imovel_resolve", rotulo: "Acha que vender imóvel resolve" },
+    { id: "medo_perder_controle", rotulo: "Medo de perder controle dos bens" },
+    { id: "inventario_simples", rotulo: "Acha que inventário é rápido" },
+    { id: "cetico_seguro_previdencia", rotulo: "Cético com seguro ou previdência" }
+  ];
+  const IDS_OBJECOES_VALIDOS = new Set(OBJECOES_CATALOGO.map((o) => o.id));
   const VOZES_DISPONIVEIS = [
     { id: "Charon", rotulo: "Consultiva e Serena (Charon)" },
     { id: "Orus", rotulo: "Firme e Executiva (Orus)" }
@@ -79,6 +95,91 @@
       };
     }
     return { valido: true, selecionadas: unicas, erro: null };
+  }
+
+  function calcularBlocosCalibragem(estrategiasIds, contextoSimulacao) {
+    const blocos = [
+      {
+        id: "diagnostico_itcmd",
+        titulo: "Diagnóstico do Inventário e ITCMD",
+        descricao: "Custo sucessório atual e projetado (imposto, honorários e custas)."
+      },
+      {
+        id: "liquidez_imobilizado",
+        titulo: "Risco de Liquidez e Imobilizado",
+        descricao: "Bloqueio de bens, necessidade de caixa e risco de venda forçada."
+      }
+    ];
+
+    const offshoreBrl = Number(contextoSimulacao && contextoSimulacao.patrimonio && contextoSimulacao.patrimonio.offshore_brl) || 0;
+    if (offshoreBrl > 0) {
+      blocos.push({
+        id: "sucessao_internacional",
+        titulo: "Sucessão Internacional (US Estate Tax)",
+        descricao: "Exposição tributária americana sobre ativos no exterior."
+      });
+    }
+
+    const validas = Array.isArray(estrategiasIds) ? estrategiasIds : [];
+    validas.forEach((id) => {
+      const estrategia = ESTRATEGIAS_OFICIAIS.find((e) => e.id === id);
+      if (estrategia) {
+        blocos.push({
+          id: `estrategia_${estrategia.id}`,
+          titulo: `Estratégia: ${estrategia.titulo}`,
+          descricao: estrategia.subtitulo
+        });
+      }
+    });
+
+    return blocos;
+  }
+
+  function normalizarNiveisExplicacao(blocos, niveisAtuais) {
+    const mapa = {};
+    const origem = niveisAtuais && typeof niveisAtuais === "object" ? niveisAtuais : {};
+    (Array.isArray(blocos) ? blocos : []).forEach((bloco) => {
+      const nivel = origem[bloco.id];
+      mapa[bloco.id] = IDS_NIVEIS_VALIDOS.has(nivel) ? nivel : "media";
+    });
+    return mapa;
+  }
+
+  function validarSelecaoObjecoes(objecoes) {
+    if (!Array.isArray(objecoes)) return [];
+    const unicas = [];
+    for (const id of objecoes) {
+      if (typeof id === "string" && IDS_OBJECOES_VALIDOS.has(id) && !unicas.includes(id)) {
+        unicas.push(id);
+        if (unicas.length >= MAX_OBJECOES_SELECIONADAS) break;
+      }
+    }
+    return unicas;
+  }
+
+  function formatarDuracaoCurta(segundos) {
+    const s = Math.max(0, Math.round(segundos));
+    if (s < 60) return `${s}s`;
+    const mins = Math.floor(s / 60);
+    const resto = s % 60;
+    return `${mins}m${resto < 10 ? "0" : ""}${resto}`;
+  }
+
+  function calcularFaixaDuracaoEstimada(blocos, niveis, qtdObjecoes) {
+    const pesos = { baixa: 10, media: 18, alta: 32 };
+    let baseSegundos = 16;
+    (Array.isArray(blocos) ? blocos : []).forEach((bloco) => {
+      const nivel = (niveis && niveis[bloco.id]) || "media";
+      baseSegundos += pesos[nivel] || pesos.media;
+    });
+    const extrasObjecoes = Math.min(3, Math.max(0, Number(qtdObjecoes) || 0)) * 5;
+    const minSeg = Math.max(45, baseSegundos + extrasObjecoes - 8);
+    const maxSeg = Math.min(150, minSeg + 20);
+    return {
+      minSegundos: minSeg,
+      maxSegundos: maxSeg,
+      rotulo: `~${formatarDuracaoCurta(minSeg)} – ${formatarDuracaoCurta(maxSeg)}`
+    };
   }
 
   function lerTextoElemento(doc, id) {
@@ -266,6 +367,9 @@
   const estadoUi = {
     autorizadoAssessor: false,
     selecionadas: [],
+    abaPreparacaoAtiva: "estrategias",
+    niveisExplicacao: {},
+    objecoesSelecionadas: [],
     audioUrlAtual: null,
     audioElemento: null,
     ultimoResultado: null,
@@ -356,6 +460,176 @@
     if (btnGerar) {
       btnGerar.disabled = estadoUi.gerando || qtd < 1 || qtd > 2;
     }
+    renderizarCalibragem();
+  }
+
+  function alternarAbaPreparacao(aba) {
+    const alvo = aba === "calibragem" ? "calibragem" : "estrategias";
+    estadoUi.abaPreparacaoAtiva = alvo;
+    const btnEst = document.getElementById("ia_tab_btn_estrategias");
+    const btnCal = document.getElementById("ia_tab_btn_calibragem");
+    const panelEst = document.getElementById("ia_tab_panel_estrategias");
+    const panelCal = document.getElementById("ia_tab_panel_calibragem");
+
+    const ehCalibragem = alvo === "calibragem";
+    if (btnEst) {
+      btnEst.classList.toggle("is-active", !ehCalibragem);
+      btnEst.setAttribute("aria-selected", ehCalibragem ? "false" : "true");
+    }
+    if (btnCal) {
+      btnCal.classList.toggle("is-active", ehCalibragem);
+      btnCal.setAttribute("aria-selected", ehCalibragem ? "true" : "false");
+    }
+    if (panelEst) panelEst.hidden = ehCalibragem;
+    if (panelCal) panelCal.hidden = !ehCalibragem;
+
+    if (ehCalibragem) {
+      renderizarCalibragem();
+    }
+  }
+
+  function atualizarResumoCalibragem(blocos) {
+    const badgeDuracao = document.getElementById("ia_duracao_estimada");
+    const badgeTab = document.getElementById("ia_tab_calibragem_badge");
+    const duracao = calcularFaixaDuracaoEstimada(
+      blocos,
+      estadoUi.niveisExplicacao,
+      estadoUi.objecoesSelecionadas.length
+    );
+
+    if (badgeDuracao) {
+      badgeDuracao.textContent = `Duração estimada: ${duracao.rotulo}`;
+    }
+    if (badgeTab) {
+      const qtdAlta = blocos.filter((b) => estadoUi.niveisExplicacao[b.id] === "alta").length;
+      const qtdBaixa = blocos.filter((b) => estadoUi.niveisExplicacao[b.id] === "baixa").length;
+      const qtdObj = estadoUi.objecoesSelecionadas.length;
+      if (qtdAlta === 0 && qtdBaixa === 0 && qtdObj === 0) {
+        badgeTab.textContent = "Padrão: Média";
+      } else {
+        const partes = [];
+        if (qtdAlta > 0) partes.push(`${qtdAlta} Alta`);
+        if (qtdBaixa > 0) partes.push(`${qtdBaixa} Baixa`);
+        if (qtdObj > 0) partes.push(`${qtdObj} obj.`);
+        badgeTab.textContent = partes.join(" • ") || "Personalizada";
+      }
+    }
+  }
+
+  function renderizarCalibragem() {
+    const container = document.getElementById("ia_calibragem_lista");
+    if (!container) return;
+
+    const contexto = coletarContextoSimulacao();
+    const blocos = calcularBlocosCalibragem(estadoUi.selecionadas, contexto);
+    estadoUi.niveisExplicacao = normalizarNiveisExplicacao(blocos, estadoUi.niveisExplicacao);
+
+    container.textContent = "";
+    blocos.forEach((bloco) => {
+      const item = document.createElement("div");
+      item.className = "ia-calibragem-item";
+
+      const info = document.createElement("div");
+      info.className = "ia-calibragem-info";
+      const titulo = document.createElement("strong");
+      titulo.textContent = bloco.titulo;
+      const desc = document.createElement("small");
+      desc.textContent = bloco.descricao;
+      info.appendChild(titulo);
+      info.appendChild(desc);
+
+      const grupo = document.createElement("div");
+      grupo.className = "ia-nivel-grupo";
+      grupo.setAttribute("role", "group");
+      grupo.setAttribute("aria-label", `Nível de explicação para ${bloco.titulo}`);
+
+      NIVEIS_EXPLICACAO.forEach((nivel) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ia-nivel-btn";
+        btn.setAttribute("data-nivel", nivel.id);
+        const selecionado = estadoUi.niveisExplicacao[bloco.id] === nivel.id;
+        btn.classList.toggle("is-selected", selecionado);
+        btn.setAttribute("aria-pressed", selecionado ? "true" : "false");
+        btn.textContent = nivel.rotulo;
+
+        btn.addEventListener("click", () => {
+          if (estadoUi.gerando) return;
+          estadoUi.niveisExplicacao[bloco.id] = nivel.id;
+          const irmaos = grupo.querySelectorAll(".ia-nivel-btn");
+          irmaos.forEach((el) => {
+            const ativo = el.getAttribute("data-nivel") === nivel.id;
+            el.classList.toggle("is-selected", ativo);
+            el.setAttribute("aria-pressed", ativo ? "true" : "false");
+          });
+          atualizarResumoCalibragem(blocos);
+        });
+
+        grupo.appendChild(btn);
+      });
+
+      item.appendChild(info);
+      item.appendChild(grupo);
+      container.appendChild(item);
+    });
+
+    atualizarResumoCalibragem(blocos);
+  }
+
+  function atualizarChipsObjecoes() {
+    const chips = document.querySelectorAll("#ia_objecoes_lista .ia-objecao-chip");
+    const contador = document.getElementById("ia_contador_objecoes");
+    const qtd = estadoUi.objecoesSelecionadas.length;
+
+    chips.forEach((chip) => {
+      const id = chip.getAttribute("data-objecao-id");
+      const marcada = estadoUi.objecoesSelecionadas.includes(id);
+      const bloqueada = !marcada && qtd >= MAX_OBJECOES_SELECIONADAS;
+      chip.classList.toggle("is-selected", marcada);
+      chip.setAttribute("aria-pressed", marcada ? "true" : "false");
+      if (bloqueada) {
+        chip.setAttribute("disabled", "disabled");
+      } else {
+        chip.removeAttribute("disabled");
+      }
+    });
+
+    if (contador) {
+      contador.textContent = `${qtd} de ${MAX_OBJECOES_SELECIONADAS} selecionada${qtd === 1 ? "" : "s"}`;
+    }
+
+    const blocos = calcularBlocosCalibragem(estadoUi.selecionadas, coletarContextoSimulacao());
+    atualizarResumoCalibragem(blocos);
+  }
+
+  function renderizarObjecoes() {
+    const container = document.getElementById("ia_objecoes_lista");
+    if (!container) return;
+    container.textContent = "";
+
+    OBJECOES_CATALOGO.forEach((objecao) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ia-objecao-chip";
+      btn.setAttribute("data-objecao-id", objecao.id);
+      btn.setAttribute("aria-pressed", "false");
+      btn.textContent = objecao.rotulo;
+
+      btn.addEventListener("click", () => {
+        if (estadoUi.gerando) return;
+        const idx = estadoUi.objecoesSelecionadas.indexOf(objecao.id);
+        if (idx >= 0) {
+          estadoUi.objecoesSelecionadas.splice(idx, 1);
+        } else if (estadoUi.objecoesSelecionadas.length < MAX_OBJECOES_SELECIONADAS) {
+          estadoUi.objecoesSelecionadas.push(objecao.id);
+        }
+        atualizarChipsObjecoes();
+      });
+
+      container.appendChild(btn);
+    });
+
+    atualizarChipsObjecoes();
   }
 
   function renderizarListaEstrategias() {
@@ -596,8 +870,12 @@
     try {
       const vozEl = document.getElementById("ia_select_voz");
       const obsEl = document.getElementById("ia_observacao_assessor");
+      const objecaoPersEl = document.getElementById("ia_objecao_personalizada");
       const vozSelecionada = vozEl ? vozEl.value : "Charon";
       const contextoSimulacao = coletarContextoSimulacao();
+      const blocosCalibragem = calcularBlocosCalibragem(validacao.selecionadas, contextoSimulacao);
+      const niveisNormalizados = normalizarNiveisExplicacao(blocosCalibragem, estadoUi.niveisExplicacao);
+      const objecoesValidas = validarSelecaoObjecoes(estadoUi.objecoesSelecionadas);
 
       // Etapa 1: Geração do discurso consultivo e pontos-chave (JSON rápido)
       const { data: discursoData, error: textoError } = await client.functions.invoke("parecer-ia", {
@@ -606,6 +884,9 @@
           estrategias_escolhidas: validacao.selecionadas,
           voz: vozSelecionada,
           observacao_assessor: obsEl ? String(obsEl.value || "").trim().slice(0, 400) : "",
+          niveis_explicacao: niveisNormalizados,
+          objecoes_selecionadas: objecoesValidas,
+          objecao_personalizada: objecaoPersEl ? String(objecaoPersEl.value || "").trim().slice(0, 280) : "",
           simulacao: contextoSimulacao
         }
       });
@@ -679,7 +960,9 @@
     const modal = document.getElementById("modal_consultor_ia");
     if (!modal) return;
     mostrarErroPreparacao("");
+    renderizarCalibragem();
     if (!estadoUi.ultimoResultado) {
+      alternarAbaPreparacao("estrategias");
       alternarEtapaModal("preparacao");
     }
     modal.classList.add("is-open");
@@ -708,6 +991,8 @@
     const btnPlay = document.getElementById("ia_btn_play_pause");
     const btnVel = document.getElementById("ia_btn_velocidade");
     const btnVerTexto = document.getElementById("ia_btn_ver_transcricao");
+    const btnTabEstrategias = document.getElementById("ia_tab_btn_estrategias");
+    const btnTabCalibragem = document.getElementById("ia_tab_btn_calibragem");
     const range = document.getElementById("ia_audio_progresso");
     const audioEl = document.getElementById("ia_audio_player");
 
@@ -730,6 +1015,12 @@
     }
     if (btnVerTexto) {
       btnVerTexto.addEventListener("click", () => alternarTranscricao());
+    }
+    if (btnTabEstrategias) {
+      btnTabEstrategias.addEventListener("click", () => alternarAbaPreparacao("estrategias"));
+    }
+    if (btnTabCalibragem) {
+      btnTabCalibragem.addEventListener("click", () => alternarAbaPreparacao("calibragem"));
     }
     if (btnPlay && audioEl) {
       btnPlay.addEventListener("click", () => {
@@ -804,6 +1095,8 @@
     estadoUi.autorizadoAssessor = true;
     btnAbrir.hidden = false;
     renderizarListaEstrategias();
+    renderizarObjecoes();
+    renderizarCalibragem();
     vincularEventosModal();
   }
 
@@ -817,9 +1110,15 @@
 
   const apiPublica = {
     ESTRATEGIAS_OFICIAIS,
+    NIVEIS_EXPLICACAO,
+    OBJECOES_CATALOGO,
     VOZES_DISPONIVEIS,
     extrairPrimeiroNome,
     validarSelecaoEstrategias,
+    calcularBlocosCalibragem,
+    normalizarNiveisExplicacao,
+    validarSelecaoObjecoes,
+    calcularFaixaDuracaoEstimada,
     coletarContextoSimulacao,
     formatarTempoAudio,
     abrirModalIA,

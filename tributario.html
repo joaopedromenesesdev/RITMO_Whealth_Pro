@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="style/style.css?v=20261127a">
 
   <!-- CSS SOMENTE DESSA PÁGINA -->
-  <link rel="stylesheet" href="style/tributario.css?v=20261215b">
+  <link rel="stylesheet" href="style/tributario.css?v=20261216a">
   <link rel="icon" type="image/png" href="img/RITMO.png">
 
   <!-- PDF -->
@@ -1145,7 +1145,8 @@
         </div>
         <div class="ia-header-acoes">
           <button type="button" id="ia_btn_voltar_config" class="ia-btn-icon" hidden
-            title="Reconfigurar estratégias (Uso do Assessor)" aria-label="Reconfigurar estratégias">
+            title="Voltar para ajustar estratégias, calibragem ou objeções e regerar a fala (Uso do Assessor)"
+            aria-label="Reconfigurar estratégias, calibragem e objeções">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
               stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="3" />
@@ -1165,23 +1166,68 @@
 
       <!-- ETAPA 1: PREPARAÇÃO DISCRETA DO ASSESSOR -->
       <div id="ia_etapa_preparacao" class="modal-consultor-ia-body">
-        <div class="ia-secao-topo">
-          <span class="ia-secao-label">Qual estratégia de preservação patrimonial o Zeno deve recomendar?</span>
-          <span id="ia_contador_estrategias" class="ia-contador-badge">0 de 2 selecionadas (mín. 1, máx. 2)</span>
+        <div class="ia-prep-tabs" role="tablist" aria-label="Etapas de preparação do Zeno">
+          <button type="button" id="ia_tab_btn_estrategias" class="ia-prep-tab is-active" role="tab"
+            aria-selected="true" aria-controls="ia_tab_panel_estrategias" data-ia-tab="estrategias">
+            1. Estratégias
+          </button>
+          <button type="button" id="ia_tab_btn_calibragem" class="ia-prep-tab" role="tab"
+            aria-selected="false" aria-controls="ia_tab_panel_calibragem" data-ia-tab="calibragem">
+            2. Calibragem &amp; Objeções
+            <span id="ia_tab_calibragem_badge" class="ia-tab-badge">Padrão: Média</span>
+          </button>
         </div>
 
-        <div id="ia_estrategias_lista" class="ia-estrategias-grid" role="group"
-          aria-label="Seleção de estratégias de preservação patrimonial"></div>
-
-        <div class="ia-config-row">
-          <div class="ia-field">
-            <label for="ia_select_voz">Estilo de Voz do Zeno</label>
-            <select id="ia_select_voz"></select>
+        <div id="ia_tab_panel_estrategias" class="ia-tab-panel" role="tabpanel"
+          aria-labelledby="ia_tab_btn_estrategias">
+          <div class="ia-secao-topo">
+            <span class="ia-secao-label">Qual estratégia de preservação patrimonial o Zeno deve recomendar?</span>
+            <span id="ia_contador_estrategias" class="ia-contador-badge">0 de 2 selecionadas (mín. 1, máx. 2)</span>
           </div>
-          <div class="ia-field ia-field-grow">
-            <label for="ia_observacao_assessor">Contexto opcional da reunião (somente para o Zeno)</label>
-            <input type="text" id="ia_observacao_assessor" maxlength="400" autocomplete="off"
-              placeholder="Ex.: Cliente quer evitar venda de imóveis e proteger a liquidez dos filhos">
+
+          <div id="ia_estrategias_lista" class="ia-estrategias-grid" role="group"
+            aria-label="Seleção de estratégias de preservação patrimonial"></div>
+
+          <div class="ia-config-row">
+            <div class="ia-field">
+              <label for="ia_select_voz">Estilo de Voz do Zeno</label>
+              <select id="ia_select_voz"></select>
+            </div>
+            <div class="ia-field ia-field-grow">
+              <label for="ia_observacao_assessor">Contexto opcional da reunião (somente para o Zeno)</label>
+              <input type="text" id="ia_observacao_assessor" maxlength="400" autocomplete="off"
+                placeholder="Ex.: Cliente quer evitar venda de imóveis e proteger a liquidez dos filhos">
+            </div>
+          </div>
+        </div>
+
+        <div id="ia_tab_panel_calibragem" class="ia-tab-panel" role="tabpanel"
+          aria-labelledby="ia_tab_btn_calibragem" hidden>
+          <div class="ia-secao-topo">
+            <div>
+              <span class="ia-secao-label">Profundidade de explicação por conceito</span>
+              <p class="ia-secao-sub">
+                Baixa: citação direta • Média: contexto e impacto • Alta: didática completa com analogia
+              </p>
+            </div>
+            <span id="ia_duracao_estimada" class="ia-contador-badge">Duração estimada: ~55s – 1m15</span>
+          </div>
+
+          <div id="ia_calibragem_lista" class="ia-calibragem-lista" role="group"
+            aria-label="Nível de explicação por conceito"></div>
+
+          <div class="ia-objecoes-bloco">
+            <div class="ia-secao-topo">
+              <span class="ia-secao-label">Objeções do cliente para o Zeno neutralizar (opcional)</span>
+              <span id="ia_contador_objecoes" class="ia-contador-badge">0 de 3 selecionadas</span>
+            </div>
+            <div id="ia_objecoes_lista" class="ia-objecoes-chips" role="group"
+              aria-label="Objeções frequentes do cliente"></div>
+            <div class="ia-field ia-field-grow">
+              <label for="ia_objecao_personalizada">Objeção específica deste cliente (opcional)</label>
+              <input type="text" id="ia_objecao_personalizada" maxlength="280" autocomplete="off"
+                placeholder="Ex.: Tem receio de mexer nas cotas da empresa ou acha que a holding já resolve tudo">
+            </div>
           </div>
         </div>
 
@@ -1257,7 +1303,7 @@
   <script src="script/tributario_engine.js?v=20261215e"></script>
   <script src="script/tributario_charts.js?v=20261127a"></script>
   <script src="script/tributario.js?v=20261215f"></script>
-  <script src="script/tributario_ia.js?v=20261215d"></script>
+  <script src="script/tributario_ia.js?v=20261216a"></script>
 </body>
 
 </html>

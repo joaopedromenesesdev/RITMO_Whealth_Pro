@@ -3332,6 +3332,32 @@
         !edgeIa53.includes('"Sulafat"'),
         "ConsultorIA[Identidade Zeno & Voz Masculina]: nome Zeno aplicado na UI/Edge Function e somente vozes masculinas (Charon/Orus)"
       );
+
+      const blocosSemOffshore = tributarioIa.calcularBlocosCalibragem(["previdencia"], { patrimonio: { offshore_brl: 0 } });
+      const blocosComOffshore = tributarioIa.calcularBlocosCalibragem(["previdencia", "doacao_gradual"], { patrimonio: { offshore_brl: 500000 } });
+      const niveisPadrao = tributarioIa.normalizarNiveisExplicacao(blocosComOffshore, { diagnostico_itcmd: "alta", invalido: "xyz" });
+      const durMedia = tributarioIa.calcularFaixaDuracaoEstimada(blocosSemOffshore, { diagnostico_itcmd: "media", liquidez_imobilizado: "media", estrategia_previdencia: "media" }, 0);
+      const durAlta = tributarioIa.calcularFaixaDuracaoEstimada(blocosComOffshore, { diagnostico_itcmd: "alta", liquidez_imobilizado: "alta", sucessao_internacional: "alta", estrategia_previdencia: "alta", estrategia_doacao_gradual: "alta" }, 3);
+      const objValidas = tributarioIa.validarSelecaoObjecoes(["deixar_para_depois", "acha_caro_fluxo", "invalida", "vender_imovel_resolve", "medo_perder_controle", "deixar_para_depois"]);
+
+      assert(
+        blocosSemOffshore.length === 3 &&
+        !blocosSemOffshore.some((b) => b.id === "sucessao_internacional") &&
+        blocosComOffshore.length === 5 &&
+        blocosComOffshore.some((b) => b.id === "sucessao_internacional") &&
+        niveisPadrao.diagnostico_itcmd === "alta" &&
+        niveisPadrao.liquidez_imobilizado === "media" &&
+        !Object.prototype.hasOwnProperty.call(niveisPadrao, "invalido") &&
+        durAlta.maxSegundos > durMedia.maxSegundos &&
+        objValidas.length === 3 &&
+        !objValidas.includes("invalida") &&
+        html53.includes('id="ia_tab_btn_calibragem"') &&
+        html53.includes('id="ia_objecao_personalizada"') &&
+        edgeIa53.includes("ARCO PERSUASIVO OBRIGATÓRIO EM 5 ATOS") &&
+        edgeIa53.includes("validarNiveisExplicacao") &&
+        edgeIa53.includes("<objecoes_cliente_nao_confiaveis>"),
+        "ConsultorIA[Calibragem & Persuasão]: blocos dinâmicos, níveis normalizados, duração dinâmica, máx. 3 objeções, abas no HTML e arco 5 atos + anti-injection na Edge Function"
+      );
     }
 
     // ── TESTE 54: Hardening Onda 1 (Edge Functions HMAC/Fail-Closed/Prompt-Injection/CORS + CSP Sem Wildcard) ──
