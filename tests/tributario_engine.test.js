@@ -3944,6 +3944,30 @@
       );
     }
 
+    // ── TESTE 58: Deploy Seguro do GitHub Pages via dist/ (Bloqueio de Pastas Internas) ──
+    if (typeof require === "function") {
+      console.log("\nTeste 58: Deploy Seguro do GitHub Pages (apenas dist/ via build-pages.js)");
+      const fs58 = require("fs");
+      const path58 = require("path");
+      const root58 = path58.resolve(__dirname, "..");
+      const pagesWfPath = path58.join(root58, ".github/workflows/pages.yml");
+      const pagesWfExists = fs58.existsSync(pagesWfPath);
+      const pagesWfSrc = pagesWfExists ? fs58.readFileSync(pagesWfPath, "utf8") : "";
+
+      assert(
+        pagesWfExists &&
+        pagesWfSrc.includes("contents: read") &&
+        pagesWfSrc.includes("pages: write") &&
+        pagesWfSrc.includes("id-token: write") &&
+        pagesWfSrc.includes("node tests/tributario_engine.test.js") &&
+        pagesWfSrc.includes("node scripts/build-pages.js") &&
+        pagesWfSrc.includes("actions/upload-pages-artifact@v3") &&
+        pagesWfSrc.includes("path: dist") &&
+        pagesWfSrc.includes("actions/deploy-pages@v4"),
+        "GitHubPages[Deploy Seguro]: workflow pages.yml executa testes + build-pages.js, usa menor privilégio e publica exclusivamente dist/"
+      );
+    }
+
     console.log("\n=================================================");
     console.log(`RESUMO DA SUÍTE DE TESTES:`);
     console.log(`   Total: ${totalTestes} | Passados: ${testesPassados} | Falhas: ${testesFalhados}`);
