@@ -47,6 +47,9 @@
   const IDS_NIVEIS_VALIDOS = new Set(NIVEIS_EXPLICACAO.map((n) => n.id));
   const MAX_OBJECOES_SELECIONADAS = 3;
   const MAX_OBJECAO_PERSONALIZADA_CHARS = 800;
+  const MAX_PERGUNTA_CHAT_CHARS = 500;
+  const MAX_TURNOS_CHAT_SESSAO = 10;
+  const MAX_HISTORICO_CHAT_ENVIO = 12;
   const OBJECOES_CATALOGO = [
     { id: "deixar_para_depois", rotulo: "Deixar para depois" },
     { id: "acha_caro_fluxo", rotulo: "Acha caro / impacto no fluxo" },
@@ -169,6 +172,70 @@
       .replace(/\s+/g, " ")
       .trim()
       .slice(0, MAX_OBJECAO_PERSONALIZADA_CHARS);
+  }
+
+  function sanitizarPerguntaChat(valor) {
+    if (typeof valor !== "string") return "";
+    return valor
+      .replace(/[\u0000-\u001F\u007F<>]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, MAX_PERGUNTA_CHAT_CHARS);
+  }
+
+  function gerarSugestoesPerguntasChat(contextoSimulacao, estrategiasIds) {
+    const pat = (contextoSimulacao && contextoSimulacao.patrimonio) || {};
+    const temOffshore = (Number(pat.offshore_brl) || 0) > 0;
+    const temImovelOuImob = (Number(pat.imoveis_brl) || 0) > 0 || (Number(pat.percentual_imobilizado) || 0) >= 50;
+    const listaEstrategias = Array.isArray(estrategiasIds) ? estrategiasIds : [];
+    const temDoacao = listaEstrategias.includes("doacao_gradual") || listaEstrategias.includes("doacao_avista");
+
+    const sugestoes = [
+      "Quanto tempo demora um inventário na prática e como funciona o prazo de 60 dias do ITCMD?",
+      temOffshore
+        ? "Como funciona a regra de isenção de 60 mil dólares do US Estate Tax no meu caso?"
+        : "Qual a diferença prática entre essa estratégia e deixar o dinheiro investido?",
+      temImovelOuImob
+        ? "A família não poderia simplesmente vender um imóvel para pagar os custos do inventário?"
+        : "Quem já tem holding patrimonial também precisa de liquidez imediata para o inventário?",
+      temDoacao
+        ? "Se eu doar em vida com usufruto, mantenho o controle e os rendimentos dos bens?"
+        : "Se eu contratar essa estratégia, perco a liquidez ou o controle do meu patrimônio em vida?"
+    ];
+    return sugestoes;
+  }
+
+  function montarPayloadPerguntaChat(params) {
+    const p = params || {};
+    const pergunta = sanitizarPerguntaChat(p.pergunta);
+    const historicoOrigem = Array.isArray(p.historico) ? p.historico.slice(-MAX_HISTORICO_CHAT_ENVIO) : [];
+    const historicoLimpo = [];
+    historicoOrigem.forEach((item) => {
+      if (!item || (item.papel !== "cliente" && item.papel !== "zeno")) return;
+      const texto = String(item.texto || "")
+        .replace(/[\u0000-\u001F\u007F<>]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 800);
+      if (texto) {
+        historicoLimpo.push({ papel: item.papel, texto });
+      }
+    });
+
+    const estrategiasValidas = Array.isArray(p.estrategiasIds)
+      ? p.estrategiasIds.filter((id) => IDS_ESTRATEGIAS_VALIDOS.has(id)).slice(0, 2)
+      : [];
+
+    // SIGILO: jamais incluir observacao_assessor, objecoes_selecionadas ou objecao_personalizada
+    return {
+      acao: "pergunta",
+      pergunta,
+      voz: p.voz === "Orus" ? "Orus" : "Charon",
+      estrategias_escolhidas: estrategiasValidas,
+      fala_inicial: typeof p.falaInicial === "string" ? p.falaInicial.trim().slice(0, 5800) : "",
+      historico_chat: historicoLimpo,
+      simulacao: p.simulacao && typeof p.simulacao === "object" ? p.simulacao : {}
+    };
   }
 
   function formatarDuracaoCurta(segundos) {
@@ -397,9 +464,42 @@
     audioElemento: null,
     ultimoResultado: null,
     transcricaoAberta: false,
+    chatAberto: false,
+    chatEnviando: false,
+    chatMensagens: [],
+    chatAudioElemento: null,
+    chatMensagemTocandoId: null,
+    vozAtual: "Charon",
+    contextoAtual: null,
     gerando: false,
     velocidade: 1
   };
+
+  function pausarAudioChat() {
+    if (estadoUi.chatAudioElemento && !estadoUi.chatAudioElemento.paused) {
+      estadoUi.chatAudioElemento.pause();
+    }
+    estadoUi.chatMensagemTocandoId = null;
+    atualizarBotoesAudioChat();
+  }
+
+  function revogarAudiosChat() {
+    pausarAudioChat();
+    if (estadoUi.chatAudioElemento) {
+      estadoUi.chatAudioElemento.currentTime = 0;
+      estadoUi.chatAudioElemento.removeAttribute("src");
+    }
+    estadoUi.chatMensagens.forEach((msg) => {
+      if (msg.audioUrl) {
+        try {
+          URL.revokeObjectURL(msg.audioUrl);
+        } catch {}
+        msg.audioUrl = null;
+      }
+    });
+    estadoUi.chatMensagens = [];
+    estadoUi.chatMensagemTocandoId = null;
+  }
 
   function revogarAudioAtual() {
     if (estadoUi.audioElemento) {
@@ -412,25 +512,34 @@
       } catch {}
       estadoUi.audioUrlAtual = null;
     }
+    revogarAudiosChat();
     atualizarVisualReproducao(false);
   }
 
-  function atualizarVisualReproducao(tocando) {
+  function atualizarVisualReproducao(tocando, origem) {
     const stage = document.getElementById("ia_voice_orb_stage");
     const btnPlay = document.getElementById("ia_btn_play_pause");
     const statusTxt = document.getElementById("ia_player_status_texto");
 
+    const principalTocando = Boolean(estadoUi.audioElemento && !estadoUi.audioElemento.paused);
+    const chatTocando = Boolean(estadoUi.chatAudioElemento && !estadoUi.chatAudioElemento.paused);
+    const algumTocando = Boolean(tocando) || principalTocando || chatTocando;
+
     if (stage) {
-      stage.classList.toggle("is-speaking", Boolean(tocando));
+      stage.classList.toggle("is-speaking", algumTocando);
     }
     if (btnPlay) {
-      btnPlay.setAttribute("aria-label", tocando ? "Pausar fala do Zeno" : "Ouvir o Zeno");
-      btnPlay.textContent = tocando ? "Pausar Zeno" : "Ouvir o Zeno";
+      btnPlay.setAttribute("aria-label", principalTocando ? "Pausar fala do Zeno" : "Ouvir o Zeno");
+      btnPlay.textContent = principalTocando ? "Pausar Zeno" : "Ouvir o Zeno";
     }
-    if (statusTxt && estadoUi.audioUrlAtual) {
-      statusTxt.textContent = tocando
-        ? "Zeno falando diretamente com você..."
-        : "O Zeno finalizou a análise da sua simulação. Clique em ouvir para iniciar.";
+    if (statusTxt) {
+      if (chatTocando || (tocando && origem === "chat")) {
+        statusTxt.textContent = "Zeno respondendo sua dúvida por voz...";
+      } else if (principalTocando || (tocando && origem !== "chat")) {
+        statusTxt.textContent = "Zeno falando diretamente com você...";
+      } else if (estadoUi.audioUrlAtual) {
+        statusTxt.textContent = "O Zeno finalizou a análise da sua simulação. Clique em ouvir para iniciar.";
+      }
     }
   }
 
@@ -834,6 +943,8 @@
     revogarAudioAtual();
     const audioEl = document.getElementById("ia_audio_player");
     estadoUi.audioElemento = audioEl;
+    estadoUi.chatAudioElemento = document.getElementById("ia_chat_audio_player");
+    resetarInterfaceChat();
 
     if ((resultado.audio_blob || resultado.audio_base64) && audioEl) {
       const url = resultado.audio_blob
@@ -874,6 +985,331 @@
     painelTexto.hidden = !proximoEstado;
     btnVerTexto.textContent = proximoEstado ? "Ocultar o que o Zeno falou" : "Ver o que o Zeno falou";
     btnVerTexto.setAttribute("aria-expanded", proximoEstado ? "true" : "false");
+  }
+
+  // ── CHAT CONSULTIVO COM VOZ AUTOMÁTICA (ETAPA 2) ─────────────────────────
+
+  function contarPerguntasChat() {
+    return estadoUi.chatMensagens.filter((m) => m.papel === "cliente").length;
+  }
+
+  function mostrarErroChat(mensagem) {
+    const box = document.getElementById("ia_chat_erro");
+    if (!box) return;
+    if (!mensagem) {
+      box.hidden = true;
+      box.textContent = "";
+      return;
+    }
+    box.hidden = false;
+    box.textContent = mensagem;
+  }
+
+  function atualizarContadorChat() {
+    const input = document.getElementById("ia_chat_input");
+    const contadorEl = document.getElementById("ia_chat_contador");
+    const limiteBadge = document.getElementById("ia_chat_limite_badge");
+    const btnEnviar = document.getElementById("ia_btn_enviar_pergunta");
+    const qtdPerguntas = contarPerguntasChat();
+    const atingiuLimite = qtdPerguntas >= MAX_TURNOS_CHAT_SESSAO;
+
+    if (input && contadorEl) {
+      const tam = Math.min(MAX_PERGUNTA_CHAT_CHARS, String(input.value || "").length);
+      contadorEl.textContent = `${tam} / ${MAX_PERGUNTA_CHAT_CHARS}`;
+      contadorEl.classList.toggle("is-near-limit", tam >= Math.round(MAX_PERGUNTA_CHAT_CHARS * 0.9));
+    }
+    if (limiteBadge) {
+      limiteBadge.textContent = `${qtdPerguntas} / ${MAX_TURNOS_CHAT_SESSAO} perguntas`;
+    }
+    if (input) {
+      input.disabled = estadoUi.chatEnviando || atingiuLimite;
+    }
+    if (btnEnviar) {
+      btnEnviar.disabled = estadoUi.chatEnviando || atingiuLimite;
+      btnEnviar.textContent = estadoUi.chatEnviando
+        ? "Zeno pensando..."
+        : atingiuLimite
+          ? "Limite da sessão atingido"
+          : "Perguntar ao Zeno";
+    }
+    const chips = document.querySelectorAll("#ia_chat_sugestoes .ia-chat-chip");
+    chips.forEach((chip) => {
+      chip.disabled = estadoUi.chatEnviando || atingiuLimite;
+    });
+  }
+
+  function atualizarBotoesAudioChat() {
+    const botoes = document.querySelectorAll("#ia_chat_mensagens .ia-chat-btn-audio");
+    const chatTocando = Boolean(estadoUi.chatAudioElemento && !estadoUi.chatAudioElemento.paused);
+    botoes.forEach((btn) => {
+      const msgId = btn.getAttribute("data-chat-msg-id");
+      const ativo = chatTocando && estadoUi.chatMensagemTocandoId === msgId;
+      btn.classList.toggle("is-playing", ativo);
+      btn.textContent = ativo ? "Pausar resposta" : "Ouvir resposta";
+    });
+  }
+
+  function reproduzirAudioMensagemChat(msg, automatico) {
+    const chatAudio = estadoUi.chatAudioElemento || document.getElementById("ia_chat_audio_player");
+    if (!chatAudio || !msg || !msg.audioUrl) return;
+    estadoUi.chatAudioElemento = chatAudio;
+
+    // Evita sobreposição com a fala principal
+    if (estadoUi.audioElemento && !estadoUi.audioElemento.paused) {
+      estadoUi.audioElemento.pause();
+    }
+
+    const mesmaTocando = estadoUi.chatMensagemTocandoId === msg.id && !chatAudio.paused;
+    if (mesmaTocando && !automatico) {
+      chatAudio.pause();
+      return;
+    }
+
+    if (chatAudio.src !== msg.audioUrl) {
+      chatAudio.src = msg.audioUrl;
+    }
+    chatAudio.playbackRate = estadoUi.velocidade;
+    estadoUi.chatMensagemTocandoId = msg.id;
+
+    chatAudio.play().then(() => {
+      msg.audioStatus = "Voz pronta";
+      atualizarStatusAudioMensagemDOM(msg);
+      atualizarBotoesAudioChat();
+    }).catch(() => {
+      estadoUi.chatMensagemTocandoId = null;
+      msg.audioStatus = "Clique em Ouvir resposta para reproduzir.";
+      atualizarStatusAudioMensagemDOM(msg);
+      atualizarBotoesAudioChat();
+      atualizarVisualReproducao(false);
+    });
+  }
+
+  function atualizarStatusAudioMensagemDOM(msg) {
+    const statusEl = document.querySelector(`[data-chat-status-id="${msg.id}"]`);
+    if (statusEl) statusEl.textContent = msg.audioStatus || "";
+    const btnEl = document.querySelector(`[data-chat-msg-id="${msg.id}"]`);
+    if (btnEl) btnEl.hidden = !msg.audioUrl;
+  }
+
+  function renderizarMensagensChat() {
+    const lista = document.getElementById("ia_chat_mensagens");
+    if (!lista) return;
+    lista.textContent = "";
+
+    estadoUi.chatMensagens.forEach((msg) => {
+      const card = document.createElement("div");
+      card.className = `ia-chat-msg ${msg.papel === "cliente" ? "ia-chat-msg-cliente" : "ia-chat-msg-zeno"}`;
+
+      const autor = document.createElement("span");
+      autor.className = "ia-chat-msg-autor";
+      autor.textContent = msg.papel === "cliente" ? "Pergunta na reunião" : "Zeno";
+
+      const texto = document.createElement("div");
+      texto.className = "ia-chat-msg-texto";
+      texto.textContent = msg.texto;
+
+      card.appendChild(autor);
+      card.appendChild(texto);
+
+      if (msg.papel === "zeno") {
+        const audioRow = document.createElement("div");
+        audioRow.className = "ia-chat-msg-audio-row";
+
+        const btnAudio = document.createElement("button");
+        btnAudio.type = "button";
+        btnAudio.className = "ia-chat-btn-audio";
+        btnAudio.setAttribute("data-chat-msg-id", msg.id);
+        btnAudio.textContent = "Ouvir resposta";
+        btnAudio.hidden = !msg.audioUrl;
+        btnAudio.addEventListener("click", () => reproduzirAudioMensagemChat(msg, false));
+
+        const statusSpan = document.createElement("span");
+        statusSpan.className = "ia-chat-audio-status";
+        statusSpan.setAttribute("data-chat-status-id", msg.id);
+        statusSpan.textContent = msg.audioStatus || "";
+
+        audioRow.appendChild(btnAudio);
+        audioRow.appendChild(statusSpan);
+        card.appendChild(audioRow);
+      }
+
+      lista.appendChild(card);
+    });
+
+    atualizarBotoesAudioChat();
+    lista.scrollTop = lista.scrollHeight;
+  }
+
+  function renderizarSugestoesChat() {
+    const container = document.getElementById("ia_chat_sugestoes");
+    if (!container) return;
+    container.textContent = "";
+
+    const sugestoes = gerarSugestoesPerguntasChat(estadoUi.contextoAtual || coletarContextoSimulacao(), estadoUi.selecionadas);
+    sugestoes.forEach((textoSugestao) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "ia-chat-chip";
+      chip.textContent = textoSugestao;
+      chip.addEventListener("click", () => {
+        if (estadoUi.chatEnviando) return;
+        const input = document.getElementById("ia_chat_input");
+        if (input) {
+          input.value = textoSugestao;
+          atualizarContadorChat();
+        }
+        enviarPerguntaChat(textoSugestao);
+      });
+      container.appendChild(chip);
+    });
+  }
+
+  function alternarChatZeno(forcarAberto) {
+    const painel = document.getElementById("ia_painel_chat");
+    const btn = document.getElementById("ia_btn_abrir_chat");
+    if (!painel || !btn) return;
+
+    const proximoEstado = typeof forcarAberto === "boolean" ? forcarAberto : !estadoUi.chatAberto;
+    estadoUi.chatAberto = proximoEstado;
+    painel.hidden = !proximoEstado;
+    btn.classList.toggle("is-active", proximoEstado);
+    btn.textContent = proximoEstado ? "Ocultar perguntas ao Zeno" : "Tirar uma dúvida com o Zeno";
+    btn.setAttribute("aria-expanded", proximoEstado ? "true" : "false");
+
+    if (proximoEstado) {
+      const input = document.getElementById("ia_chat_input");
+      if (input && !input.disabled) input.focus();
+    }
+  }
+
+  function resetarInterfaceChat() {
+    estadoUi.chatAberto = false;
+    estadoUi.chatEnviando = false;
+    mostrarErroChat("");
+    const painel = document.getElementById("ia_painel_chat");
+    const btn = document.getElementById("ia_btn_abrir_chat");
+    const input = document.getElementById("ia_chat_input");
+    if (painel) painel.hidden = true;
+    if (btn) {
+      btn.classList.remove("is-active");
+      btn.textContent = "Tirar uma dúvida com o Zeno";
+      btn.setAttribute("aria-expanded", "false");
+    }
+    if (input) input.value = "";
+    renderizarSugestoesChat();
+    renderizarMensagensChat();
+    atualizarContadorChat();
+  }
+
+  async function enviarPerguntaChat(perguntaOpcional) {
+    if (estadoUi.chatEnviando) return;
+    if (contarPerguntasChat() >= MAX_TURNOS_CHAT_SESSAO) {
+      mostrarErroChat(`Limite de ${MAX_TURNOS_CHAT_SESSAO} perguntas nesta apresentação atingido.`);
+      return;
+    }
+
+    const input = document.getElementById("ia_chat_input");
+    const textoBruto = typeof perguntaOpcional === "string" ? perguntaOpcional : (input ? input.value : "");
+    const pergunta = sanitizarPerguntaChat(textoBruto);
+    if (pergunta.length < 3) {
+      mostrarErroChat("Digite uma pergunta de pelo menos 3 caracteres para o Zeno.");
+      return;
+    }
+
+    const client = typeof globalScope.getSupabase === "function" ? globalScope.getSupabase() : null;
+    if (!client) {
+      mostrarErroChat("Serviço de autenticação indisponível no momento. Recarregue a página.");
+      return;
+    }
+
+    mostrarErroChat("");
+    estadoUi.chatEnviando = true;
+    if (input) input.value = "";
+
+    const historicoAnterior = estadoUi.chatMensagens.map((m) => ({ papel: m.papel, texto: m.texto }));
+    const msgCliente = { id: `c_${Date.now()}`, papel: "cliente", texto: pergunta, audioUrl: null, audioStatus: "" };
+    estadoUi.chatMensagens.push(msgCliente);
+    renderizarMensagensChat();
+    atualizarContadorChat();
+
+    try {
+      const payload = montarPayloadPerguntaChat({
+        pergunta,
+        voz: estadoUi.vozAtual,
+        estrategiasIds: estadoUi.selecionadas,
+        falaInicial: estadoUi.ultimoResultado ? estadoUi.ultimoResultado.fala_texto : "",
+        historico: historicoAnterior,
+        simulacao: estadoUi.contextoAtual || coletarContextoSimulacao()
+      });
+
+      const { data: respData, error: respError } = await client.functions.invoke("parecer-ia", { body: payload });
+      if (respError) {
+        const detalhe = await extrairMensagemErroInvoke(respError, "Não foi possível obter a resposta do Zeno.");
+        throw new Error(detalhe);
+      }
+      if (!respData || !respData.resposta_texto) {
+        throw new Error((respData && respData.error) || "Resposta incompleta do Zeno. Tente novamente.");
+      }
+
+      const msgZeno = {
+        id: `z_${Date.now()}`,
+        papel: "zeno",
+        texto: respData.resposta_texto,
+        audioUrl: null,
+        audioStatus: "Sintetizando voz do Zeno..."
+      };
+      estadoUi.chatMensagens.push(msgZeno);
+      renderizarMensagensChat();
+
+      // Áudio automático em toda resposta (reaproveita acao: "audio" com HMAC)
+      const audioToken = typeof respData.audio_token === "string" ? respData.audio_token.trim() : "";
+      if (!audioToken) {
+        msgZeno.audioStatus = "Áudio indisponível nesta resposta — leia o texto acima.";
+        atualizarStatusAudioMensagemDOM(msgZeno);
+      } else {
+        try {
+          const { data: audioData, error: audioError } = await client.functions.invoke("parecer-ia", {
+            body: {
+              acao: "audio",
+              fala_texto: respData.resposta_texto,
+              voz: estadoUi.vozAtual,
+              audio_token: audioToken
+            }
+          });
+
+          if (!audioError && audioData instanceof Blob && audioData.size > 44) {
+            msgZeno.audioUrl = URL.createObjectURL(new Blob([audioData], { type: "audio/wav" }));
+            msgZeno.audioStatus = "Reproduzindo resposta...";
+            atualizarStatusAudioMensagemDOM(msgZeno);
+            reproduzirAudioMensagemChat(msgZeno, true);
+          } else if (!audioError && audioData && audioData.audio_base64) {
+            msgZeno.audioUrl = base64ParaBlobUrl(audioData.audio_base64, audioData.audio_mime_type || "audio/wav");
+            msgZeno.audioStatus = "Reproduzindo resposta...";
+            atualizarStatusAudioMensagemDOM(msgZeno);
+            reproduzirAudioMensagemChat(msgZeno, true);
+          } else {
+            msgZeno.audioStatus = "Áudio indisponível nesta resposta — leia o texto acima.";
+            atualizarStatusAudioMensagemDOM(msgZeno);
+          }
+        } catch (audioErr) {
+          console.warn("[TributarioIA] Fallback de áudio no chat:", audioErr);
+          msgZeno.audioStatus = "Áudio indisponível nesta resposta — leia o texto acima.";
+          atualizarStatusAudioMensagemDOM(msgZeno);
+        }
+      }
+    } catch (err) {
+      console.error("[TributarioIA] Erro no chat com Zeno:", err);
+      // Remove a última mensagem do cliente caso falhe antes da resposta
+      if (estadoUi.chatMensagens[estadoUi.chatMensagens.length - 1] === msgCliente) {
+        estadoUi.chatMensagens.pop();
+        if (input) input.value = pergunta;
+      }
+      renderizarMensagensChat();
+      mostrarErroChat(err && err.message ? err.message : "Erro ao enviar pergunta ao Zeno.");
+    } finally {
+      estadoUi.chatEnviando = false;
+      atualizarContadorChat();
+    }
   }
 
   function atualizarBarraProgresso() {
@@ -930,6 +1366,8 @@
       const objecaoPersEl = document.getElementById("ia_objecao_personalizada");
       const vozSelecionada = vozEl ? vozEl.value : "Charon";
       const contextoSimulacao = coletarContextoSimulacao();
+      estadoUi.vozAtual = vozSelecionada;
+      estadoUi.contextoAtual = contextoSimulacao;
       const blocosCalibragem = calcularBlocosCalibragem(validacao.selecionadas, contextoSimulacao);
       const niveisNormalizados = normalizarNiveisExplicacao(blocosCalibragem, estadoUi.niveisExplicacao);
       const objecoesValidas = validarSelecaoObjecoes(estadoUi.objecoesSelecionadas);
@@ -1032,8 +1470,9 @@
     if (!modal) return;
     if (estadoUi.audioElemento && !estadoUi.audioElemento.paused) {
       estadoUi.audioElemento.pause();
-      atualizarVisualReproducao(false);
     }
+    pausarAudioChat();
+    atualizarVisualReproducao(false);
     modal.classList.remove("is-open");
     modal.setAttribute("aria-hidden", "true");
     document.body.style.overflow = "";
@@ -1048,6 +1487,10 @@
     const btnPlay = document.getElementById("ia_btn_play_pause");
     const btnVel = document.getElementById("ia_btn_velocidade");
     const btnVerTexto = document.getElementById("ia_btn_ver_transcricao");
+    const btnAbrirChat = document.getElementById("ia_btn_abrir_chat");
+    const chatForm = document.getElementById("ia_chat_form");
+    const chatInput = document.getElementById("ia_chat_input");
+    const chatAudioEl = document.getElementById("ia_chat_audio_player");
     const btnTabEstrategias = document.getElementById("ia_tab_btn_estrategias");
     const btnTabCalibragem = document.getElementById("ia_tab_btn_calibragem");
     const btnIrCalibragem = document.getElementById("ia_btn_ir_calibragem");
@@ -1067,13 +1510,32 @@
       btnVoltarConfig.addEventListener("click", () => {
         if (estadoUi.audioElemento && !estadoUi.audioElemento.paused) {
           estadoUi.audioElemento.pause();
-          atualizarVisualReproducao(false);
         }
+        pausarAudioChat();
+        atualizarVisualReproducao(false);
         alternarEtapaModal("preparacao");
       });
     }
     if (btnVerTexto) {
       btnVerTexto.addEventListener("click", () => alternarTranscricao());
+    }
+    if (btnAbrirChat) {
+      btnAbrirChat.addEventListener("click", () => alternarChatZeno());
+    }
+    if (chatForm) {
+      chatForm.addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        enviarPerguntaChat();
+      });
+    }
+    if (chatInput) {
+      chatInput.addEventListener("input", atualizarContadorChat);
+      chatInput.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" && !ev.shiftKey) {
+          ev.preventDefault();
+          enviarPerguntaChat();
+        }
+      });
     }
     if (btnTabEstrategias) {
       btnTabEstrategias.addEventListener("click", () => alternarAbaPreparacao("estrategias"));
@@ -1095,6 +1557,7 @@
       btnPlay.addEventListener("click", () => {
         if (!estadoUi.audioUrlAtual) return;
         if (audioEl.paused) {
+          pausarAudioChat();
           audioEl.play().catch((err) => {
             console.warn("[TributarioIA] Falha ao iniciar reprodução de áudio:", err);
           });
@@ -1109,6 +1572,9 @@
         const idx = proximas.indexOf(estadoUi.velocidade);
         estadoUi.velocidade = proximas[(idx + 1) % proximas.length];
         audioEl.playbackRate = estadoUi.velocidade;
+        if (estadoUi.chatAudioElemento) {
+          estadoUi.chatAudioElemento.playbackRate = estadoUi.velocidade;
+        }
         btnVel.textContent = `${estadoUi.velocidade.toFixed(2).replace(/\.00$/, ".0")}x`;
       });
     }
@@ -1119,14 +1585,36 @@
       });
     }
     if (audioEl) {
-      audioEl.addEventListener("play", () => atualizarVisualReproducao(true));
-      audioEl.addEventListener("pause", () => atualizarVisualReproducao(false));
+      audioEl.addEventListener("play", () => {
+        pausarAudioChat();
+        atualizarVisualReproducao(true, "principal");
+      });
+      audioEl.addEventListener("pause", () => atualizarVisualReproducao(false, "principal"));
       audioEl.addEventListener("ended", () => {
-        atualizarVisualReproducao(false);
+        atualizarVisualReproducao(false, "principal");
         atualizarBarraProgresso();
       });
       audioEl.addEventListener("timeupdate", atualizarBarraProgresso);
       audioEl.addEventListener("loadedmetadata", atualizarBarraProgresso);
+    }
+    if (chatAudioEl) {
+      estadoUi.chatAudioElemento = chatAudioEl;
+      chatAudioEl.addEventListener("play", () => {
+        if (estadoUi.audioElemento && !estadoUi.audioElemento.paused) {
+          estadoUi.audioElemento.pause();
+        }
+        atualizarBotoesAudioChat();
+        atualizarVisualReproducao(true, "chat");
+      });
+      chatAudioEl.addEventListener("pause", () => {
+        atualizarBotoesAudioChat();
+        atualizarVisualReproducao(false, "chat");
+      });
+      chatAudioEl.addEventListener("ended", () => {
+        estadoUi.chatMensagemTocandoId = null;
+        atualizarBotoesAudioChat();
+        atualizarVisualReproducao(false, "chat");
+      });
     }
 
     document.addEventListener("keydown", (ev) => {
@@ -1184,12 +1672,17 @@
     OBJECOES_CATALOGO,
     VOZES_DISPONIVEIS,
     MAX_OBJECAO_PERSONALIZADA_CHARS,
+    MAX_PERGUNTA_CHAT_CHARS,
+    MAX_TURNOS_CHAT_SESSAO,
     extrairPrimeiroNome,
     validarSelecaoEstrategias,
     calcularBlocosCalibragem,
     normalizarNiveisExplicacao,
     validarSelecaoObjecoes,
     sanitizarObjecaoPersonalizada,
+    sanitizarPerguntaChat,
+    gerarSugestoesPerguntasChat,
+    montarPayloadPerguntaChat,
     calcularFaixaDuracaoEstimada,
     coletarContextoSimulacao,
     formatarTempoAudio,

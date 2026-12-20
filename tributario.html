@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="style/style.css?v=20261127a">
 
   <!-- CSS SOMENTE DESSA PÁGINA -->
-  <link rel="stylesheet" href="style/tributario.css?v=20261220a">
+  <link rel="stylesheet" href="style/tributario.css?v=20261220b">
   <link rel="icon" type="image/png" href="img/RITMO.png">
 
   <!-- PDF -->
@@ -1292,6 +1292,10 @@
             aria-controls="ia_painel_transcricao">
             Ver o que o Zeno falou
           </button>
+          <button type="button" id="ia_btn_abrir_chat" class="ia-btn-abrir-chat" aria-expanded="false"
+            aria-controls="ia_painel_chat">
+            Tirar uma dúvida com o Zeno
+          </button>
         </div>
 
         <div id="ia_painel_transcricao" class="ia-painel-transcricao" hidden>
@@ -1305,6 +1309,37 @@
           </div>
           <div id="ia_transcricao_proximo_passo" class="ia-transcricao-proximo" hidden></div>
         </div>
+
+        <audio id="ia_chat_audio_player" preload="auto"></audio>
+
+        <div id="ia_painel_chat" class="ia-painel-chat" hidden>
+          <div class="ia-chat-header">
+            <div>
+              <h4>Pergunte ao Zeno</h4>
+              <p class="ia-chat-sub">Tire dúvidas sobre a simulação, inventário, ITCMD ou sucessão — o Zeno responde em texto e voz automaticamente.</p>
+            </div>
+            <span id="ia_chat_limite_badge" class="ia-contador-badge">0 / 10 perguntas</span>
+          </div>
+
+          <div id="ia_chat_sugestoes" class="ia-chat-sugestoes" role="group"
+            aria-label="Sugestões rápidas de perguntas ao Zeno"></div>
+
+          <div id="ia_chat_mensagens" class="ia-chat-mensagens" aria-live="polite"></div>
+
+          <div id="ia_chat_erro" class="ia-alerta-erro" role="alert" hidden></div>
+
+          <form id="ia_chat_form" class="ia-chat-form" novalidate>
+            <label for="ia_chat_input" class="ia-chat-label-sr">Digite sua pergunta para o Zeno</label>
+            <textarea id="ia_chat_input" rows="2" maxlength="500" autocomplete="off"
+              placeholder="Ex.: Quanto tempo demora um inventário na prática? Ou como funciona o prazo de 60 dias do ITCMD?"></textarea>
+            <div class="ia-chat-form-footer">
+              <span id="ia_chat_contador" class="ia-char-counter" aria-live="polite">0 / 500</span>
+              <button type="submit" id="ia_btn_enviar_pergunta" class="ia-btn-primario ia-btn-chat-enviar">
+                Perguntar ao Zeno
+              </button>
+            </div>
+          </form>
+        </div>
       </div>
     </div>
   </div>
@@ -1313,7 +1348,7 @@
   <script src="script/tributario_engine.js?v=20261215e"></script>
   <script src="script/tributario_charts.js?v=20261127a"></script>
   <script src="script/tributario.js?v=20261215f"></script>
-  <script src="script/tributario_ia.js?v=20261220a"></script>
+  <script src="script/tributario_ia.js?v=20261220b"></script>
 </body>
 
 </html>
