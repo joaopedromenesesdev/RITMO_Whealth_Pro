@@ -22,6 +22,12 @@ const GEMINI_TEXT_FALLBACK_MODELS = [
   "gemini-3.5-flash-lite",
   "gemini-3.1-flash-lite"
 ];
+const GEMINI_CHAT_MODEL = Deno.env.get("GEMINI_CHAT_MODEL") || "gemini-3.5-flash-lite";
+const GEMINI_CHAT_FALLBACK_MODELS = [
+  "gemini-3.6-flash",
+  "gemini-3.8-flash",
+  "gemini-3.1-flash-lite"
+];
 const GEMINI_TTS_MODEL = Deno.env.get("GEMINI_TTS_MODEL") || "gemini-3.8-flash-lite-tts";
 const GEMINI_TTS_FALLBACK_MODEL = "gemini-3.8-flash-tts";
 
@@ -649,6 +655,16 @@ function base64ParaBytes(b64: string): Uint8Array {
   return bytes;
 }
 
+function bytesParaBase64(bytes: Uint8Array): string {
+  const chunkSize = 0x8000;
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const sub = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
+    bin += String.fromCharCode(...sub);
+  }
+  return btoa(bin);
+}
+
 async function fetchComTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -963,7 +979,7 @@ function montarSystemInstructionChat(): string {
     "",
     "FORMATO OBRIGATÓRIO PARA VOZ AUTOMÁTICA (TTS MASCULINO):",
     "- Português do Brasil fluido, conversacional e pronto para ser lido em voz alta.",
-    "- Extensão alvo: entre 90 e 160 palavras (resposta completa, direta e agradável de ouvir em cerca de 35 a 60 segundos).",
+    "- Extensão alvo: entre 65 e 110 palavras (resposta direta, completa e ágil de ouvir em cerca de 25 a 45 segundos).",
     "- ZERO markdown, asteriscos, tópicos, emojis ou códigos técnicos difíceis de pronunciar.",
     "- Escreva valores monetários de forma natural para fala (ex.: '60 mil dólares', 'R$ 450 mil').",
     "",
@@ -997,7 +1013,7 @@ function montarPromptChatUsuario(
     : "Nenhuma pergunta anterior nesta sessão.";
 
   return [
-    "Responda à pergunta abaixo de forma consultiva, precisa e pronta para leitura em voz alta (90 a 160 palavras, sem markdown).",
+    "Responda à pergunta abaixo de forma consultiva, precisa e pronta para leitura em voz alta (65 a 110 palavras, sem markdown).",
     "",
     "<dados_simulacao_json>",
     JSON.stringify(contextoChat),
@@ -1029,7 +1045,7 @@ async function gerarRespostaChatGemini(
     properties: {
       resposta_texto: {
         type: "string",
-        description: "Resposta falada em português do Brasil (90 a 160 palavras, sem markdown ou tópicos) respondendo à pergunta com clareza."
+        description: "Resposta falada em português do Brasil (65 a 110 palavras, sem markdown ou tópicos) respondendo à pergunta com clareza."
       }
     },
     required: ["resposta_texto"],
@@ -1038,15 +1054,17 @@ async function gerarRespostaChatGemini(
 
   const systemInstruction = montarSystemInstructionChat();
   const userPrompt = montarPromptChatUsuario(simulacao, estrategiasIds, falaInicial, historico, pergunta);
-  const modelosTexto = Array.from(new Set([GEMINI_TEXT_MODEL, ...GEMINI_TEXT_FALLBACK_MODELS]));
+  const modelosChat = Array.from(new Set([GEMINI_CHAT_MODEL, ...GEMINI_CHAT_FALLBACK_MODELS]));
 
   let rawText = "";
   let ultimoErroStatus = 500;
 
-  for (const modeloAtual of modelosTexto) {
+  for (const modeloAtual of modelosChat) {
     try {
       const genConfig: Record<string, unknown> = { temperature: 0.45 };
-      if (modeloAtual === "gemini-3.8-flash" || modeloAtual === "gemini-3.6-flash") {
+      if (modeloAtual === "gemini-3.5-flash-lite") {
+        genConfig.thinking_level = "minimal";
+      } else if (modeloAtual === "gemini-3.8-flash" || modeloAtual === "gemini-3.6-flash") {
         genConfig.thinking_level = "low";
       }
 
@@ -1071,7 +1089,7 @@ async function gerarRespostaChatGemini(
             generation_config: genConfig
           })
         },
-        15000
+        12000
       );
 
       if (resp.ok) {
@@ -1360,27 +1378,30 @@ async function sintetizarVozGeminiBytes(falaTexto: string, voz: string): Promise
   if (blocos.length === 0) return null;
 
   const deadlineMs = Date.now() + MAX_AUDIO_BUDGET_MS;
-  const partesWav: Uint8Array[] = [];
 
-  for (let i = 0; i < blocos.length; i++) {
-    const restanteTotal = deadlineMs - Date.now();
-    if (restanteTotal < 5000) {
-      console.warn(`[parecer-ia] Orçamento total de tempo TTS esgotado no bloco ${i + 1}/${blocos.length}.`);
-      return null;
-    }
-
-    const blocosRestantes = blocos.length - i;
-    const timeoutBloco =
-      blocos.length === 1
-        ? Math.min(36000, restanteTotal)
-        : Math.min(28000, Math.floor(restanteTotal / blocosRestantes) + 4000, restanteTotal);
-
-    const wavBloco = await sintetizarBlocoVozGemini(blocos[i], voz, timeoutBloco);
-    if (!wavBloco) return null;
-    partesWav.push(wavBloco);
+  if (blocos.length === 1) {
+    return sintetizarBlocoVozGemini(blocos[0], voz, Math.min(36000, MAX_AUDIO_BUDGET_MS));
   }
 
-  return concatenarWavsPcm(partesWav, 250);
+  // Síntese em paralelo dos 2 blocos para cortar latência pela metade, com retry sequencial anti-429
+  const timeoutParalelo = Math.min(30000, Math.max(8000, deadlineMs - Date.now()));
+  const resultados = await Promise.all(
+    blocos.map((bloco) => sintetizarBlocoVozGemini(bloco, voz, timeoutParalelo))
+  );
+
+  for (let i = 0; i < resultados.length; i++) {
+    if (!resultados[i]) {
+      const restante = deadlineMs - Date.now();
+      if (restante < 6000) {
+        console.warn(`[parecer-ia] Orçamento total de tempo TTS esgotado no retry do bloco ${i + 1}/${blocos.length}.`);
+        return null;
+      }
+      resultados[i] = await sintetizarBlocoVozGemini(blocos[i], voz, Math.min(24000, restante));
+      if (!resultados[i]) return null;
+    }
+  }
+
+  return concatenarWavsPcm(resultados as Uint8Array[], 250);
 }
 
 serve(async (req) => {
@@ -1535,7 +1556,7 @@ serve(async (req) => {
           historico_qtd: historico.length,
           tamanho_pergunta: pergunta.length,
           voz: vozSolicitada,
-          modelo_texto: GEMINI_TEXT_MODEL
+          modelo_texto: GEMINI_CHAT_MODEL
         },
         MAX_REQUISICOES_CHAT_JANELA
       );
@@ -1551,11 +1572,24 @@ serve(async (req) => {
         pergunta
       );
       const audioToken = await gerarAudioToken(user.id, respostaTexto);
+      const incluirAudio = body.incluir_audio !== false;
+      let audioBase64: string | null = null;
+
+      if (incluirAudio) {
+        const textoAudioChat = sanitizarTextoParaAudio(respostaTexto, MAX_AUDIO_CHARS);
+        if (textoAudioChat.length >= 15) {
+          const wavChat = await sintetizarBlocoVozGemini(textoAudioChat, vozSolicitada, 20000);
+          if (wavChat && wavChat.length > 44) {
+            audioBase64 = bytesParaBase64(wavChat);
+          }
+        }
+      }
 
       return jsonResponse(
         {
           resposta_texto: respostaTexto,
-          audio_token: audioToken
+          audio_token: audioToken,
+          ...(audioBase64 ? { audio_base64: audioBase64, audio_mime_type: "audio/wav" } : {})
         },
         200,
         corsHeaders

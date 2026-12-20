@@ -231,6 +231,7 @@
       acao: "pergunta",
       pergunta,
       voz: p.voz === "Orus" ? "Orus" : "Charon",
+      incluir_audio: p.incluirAudio !== false,
       estrategias_escolhidas: estrategiasValidas,
       fala_inicial: typeof p.falaInicial === "string" ? p.falaInicial.trim().slice(0, 5800) : "",
       historico_chat: historicoLimpo,
@@ -472,6 +473,7 @@
     vozAtual: "Charon",
     contextoAtual: null,
     gerando: false,
+    geracaoSeq: 0,
     velocidade: 1
   };
 
@@ -890,6 +892,52 @@
     }
   }
 
+  function aplicarAudioPrincipalNaTela(resultado) {
+    const audioEl = estadoUi.audioElemento || document.getElementById("ia_audio_player");
+    const controlesAudio = document.getElementById("ia_controles_audio");
+    const avisoAudio = document.getElementById("ia_aviso_audio");
+    const statusTxt = document.getElementById("ia_player_status_texto");
+
+    if (resultado.audio_carregando) {
+      if (controlesAudio) controlesAudio.hidden = true;
+      if (avisoAudio) {
+        avisoAudio.hidden = true;
+        avisoAudio.textContent = "";
+      }
+      if (statusTxt) {
+        statusTxt.textContent = "Texto pronto! Sintetizando a voz do Zeno em paralelo (alguns segundos)...";
+      }
+      return;
+    }
+
+    if ((resultado.audio_blob || resultado.audio_base64) && audioEl) {
+      const url = resultado.audio_blob
+        ? URL.createObjectURL(resultado.audio_blob)
+        : base64ParaBlobUrl(resultado.audio_base64, resultado.audio_mime_type || "audio/wav");
+      estadoUi.audioUrlAtual = url;
+      audioEl.src = url;
+      audioEl.playbackRate = estadoUi.velocidade;
+      if (controlesAudio) controlesAudio.hidden = false;
+      if (avisoAudio) {
+        avisoAudio.hidden = true;
+        avisoAudio.textContent = "";
+      }
+      if (statusTxt) {
+        statusTxt.textContent = "O Zeno finalizou a análise da sua simulação. Clique em ouvir para iniciar.";
+      }
+      atualizarBarraProgresso();
+    } else {
+      if (controlesAudio) controlesAudio.hidden = true;
+      if (avisoAudio) {
+        avisoAudio.hidden = false;
+        avisoAudio.textContent =
+          resultado.audio_aviso || "Áudio indisponível nesta geração. Clique abaixo para ler o que o Zeno preparou.";
+      }
+      if (statusTxt) statusTxt.textContent = "Parecer completo do Zeno pronto para leitura.";
+      alternarTranscricao(true);
+    }
+  }
+
   function preencherApresentacao(resultado) {
     estadoUi.ultimoResultado = resultado;
     estadoUi.transcricaoAberta = false;
@@ -900,9 +948,6 @@
     const proximoPassoEl = document.getElementById("ia_transcricao_proximo_passo");
     const painelTexto = document.getElementById("ia_painel_transcricao");
     const btnVerTexto = document.getElementById("ia_btn_ver_transcricao");
-    const avisoAudio = document.getElementById("ia_aviso_audio");
-    const controlesAudio = document.getElementById("ia_controles_audio");
-    const statusTxt = document.getElementById("ia_player_status_texto");
 
     if (tituloEl) tituloEl.textContent = resultado.titulo || "Recomendação de Preservação Patrimonial";
 
@@ -946,32 +991,7 @@
     estadoUi.chatAudioElemento = document.getElementById("ia_chat_audio_player");
     resetarInterfaceChat();
 
-    if ((resultado.audio_blob || resultado.audio_base64) && audioEl) {
-      const url = resultado.audio_blob
-        ? URL.createObjectURL(resultado.audio_blob)
-        : base64ParaBlobUrl(resultado.audio_base64, resultado.audio_mime_type || "audio/wav");
-      estadoUi.audioUrlAtual = url;
-      audioEl.src = url;
-      audioEl.playbackRate = estadoUi.velocidade;
-      if (controlesAudio) controlesAudio.hidden = false;
-      if (avisoAudio) {
-        avisoAudio.hidden = true;
-        avisoAudio.textContent = "";
-      }
-      if (statusTxt) statusTxt.textContent = "O Zeno finalizou a análise da sua simulação. Clique em ouvir para iniciar.";
-      atualizarBarraProgresso();
-    } else {
-      if (controlesAudio) controlesAudio.hidden = true;
-      if (avisoAudio) {
-        avisoAudio.hidden = false;
-        avisoAudio.textContent =
-          resultado.audio_aviso || "Áudio indisponível nesta geração. Clique abaixo para ler o que o Zeno preparou.";
-      }
-      if (statusTxt) statusTxt.textContent = "Parecer completo do Zeno pronto para leitura.";
-      // Abre a transcrição automaticamente caso não haja áudio
-      alternarTranscricao(true);
-    }
-
+    aplicarAudioPrincipalNaTela(resultado);
     alternarEtapaModal("apresentacao");
   }
 
@@ -1256,46 +1276,20 @@
         papel: "zeno",
         texto: respData.resposta_texto,
         audioUrl: null,
-        audioStatus: "Sintetizando voz do Zeno..."
+        audioStatus: ""
       };
       estadoUi.chatMensagens.push(msgZeno);
-      renderizarMensagensChat();
 
-      // Áudio automático em toda resposta (reaproveita acao: "audio" com HMAC)
-      const audioToken = typeof respData.audio_token === "string" ? respData.audio_token.trim() : "";
-      if (!audioToken) {
-        msgZeno.audioStatus = "Áudio indisponível nesta resposta — leia o texto acima.";
-        atualizarStatusAudioMensagemDOM(msgZeno);
+      // Caminho rápido (1 viagem): áudio já veio embutido na resposta do chat
+      if (respData.audio_base64) {
+        msgZeno.audioUrl = base64ParaBlobUrl(respData.audio_base64, respData.audio_mime_type || "audio/wav");
+        msgZeno.audioStatus = "Reproduzindo resposta...";
+        renderizarMensagensChat();
+        reproduzirAudioMensagemChat(msgZeno, true);
       } else {
-        try {
-          const { data: audioData, error: audioError } = await client.functions.invoke("parecer-ia", {
-            body: {
-              acao: "audio",
-              fala_texto: respData.resposta_texto,
-              voz: estadoUi.vozAtual,
-              audio_token: audioToken
-            }
-          });
-
-          if (!audioError && audioData instanceof Blob && audioData.size > 44) {
-            msgZeno.audioUrl = URL.createObjectURL(new Blob([audioData], { type: "audio/wav" }));
-            msgZeno.audioStatus = "Reproduzindo resposta...";
-            atualizarStatusAudioMensagemDOM(msgZeno);
-            reproduzirAudioMensagemChat(msgZeno, true);
-          } else if (!audioError && audioData && audioData.audio_base64) {
-            msgZeno.audioUrl = base64ParaBlobUrl(audioData.audio_base64, audioData.audio_mime_type || "audio/wav");
-            msgZeno.audioStatus = "Reproduzindo resposta...";
-            atualizarStatusAudioMensagemDOM(msgZeno);
-            reproduzirAudioMensagemChat(msgZeno, true);
-          } else {
-            msgZeno.audioStatus = "Áudio indisponível nesta resposta — leia o texto acima.";
-            atualizarStatusAudioMensagemDOM(msgZeno);
-          }
-        } catch (audioErr) {
-          console.warn("[TributarioIA] Fallback de áudio no chat:", audioErr);
-          msgZeno.audioStatus = "Áudio indisponível nesta resposta — leia o texto acima.";
-          atualizarStatusAudioMensagemDOM(msgZeno);
-        }
+        // Fallback gracioso caso o TTS tenha falhado na resposta embutida
+        msgZeno.audioStatus = "Áudio indisponível nesta resposta — leia o texto acima.";
+        renderizarMensagensChat();
       }
     } catch (err) {
       console.error("[TributarioIA] Erro no chat com Zeno:", err);
@@ -1358,6 +1352,8 @@
     }
 
     mostrarErroPreparacao("");
+    estadoUi.geracaoSeq += 1;
+    const seqAtual = estadoUi.geracaoSeq;
     definirEstadoCarregando(true, "Etapa 1/2 — Zeno está analisando patrimônio, família e prejuízo tributário...");
 
     try {
@@ -1398,50 +1394,67 @@
         throw new Error((discursoData && discursoData.error) || "Resposta incompleta da IA. Tente novamente.");
       }
 
-      // Etapa 2: Síntese da voz natural em áudio WAV binário com token HMAC assinado (fallback gracioso para texto)
-      definirEstadoCarregando(true, "Etapa 2/2 — Sintetizando áudio completo do Zeno (4 a 5 min)...");
-      let audioBlob = null;
-      let audioAviso = null;
+      if (seqAtual !== estadoUi.geracaoSeq) return;
 
+      // Abre o palco da Etapa 2 imediatamente com o texto pronto enquanto a voz é sintetizada em paralelo
       const audioToken = typeof discursoData.audio_token === "string" ? discursoData.audio_token.trim() : "";
       if (!audioToken) {
-        audioAviso = "Áudio temporariamente indisponível; o parecer completo da IA já está pronto para leitura abaixo.";
-      } else {
-        try {
-          const { data: audioData, error: audioError } = await client.functions.invoke("parecer-ia", {
-            body: {
-              acao: "audio",
-              fala_texto: discursoData.fala_texto,
-              voz: vozSelecionada,
-              audio_token: audioToken
-            }
-          });
-
-          if (audioError) {
-            const detalheAudio = await extrairMensagemErroInvoke(audioError, "");
-            console.warn("[TributarioIA] Fallback para texto (áudio indisponível):", detalheAudio || audioError);
-            audioAviso = detalheAudio
-              ? `${detalheAudio} O parecer completo do Zeno já está pronto para leitura abaixo.`
-              : "Áudio temporariamente indisponível; o parecer completo da IA já está pronto para leitura abaixo.";
-          } else if (audioData instanceof Blob && audioData.size > 44) {
-            audioBlob = new Blob([audioData], { type: "audio/wav" });
-          } else if (audioData && audioData.audio_base64) {
-            discursoData.audio_base64 = audioData.audio_base64;
-            discursoData.audio_mime_type = audioData.audio_mime_type || "audio/wav";
-          } else {
-            audioAviso = "Não foi possível carregar o áudio; o texto completo da IA está disponível abaixo.";
-          }
-        } catch (audioErr) {
-          console.warn("[TributarioIA] Exceção na síntese de voz (fallback para texto):", audioErr);
-          audioAviso = "Áudio temporariamente indisponível; o texto completo da IA já está pronto para leitura abaixo.";
-        }
+        preencherApresentacao({
+          ...discursoData,
+          audio_blob: null,
+          audio_aviso: "Áudio temporariamente indisponível; o parecer completo da IA já está pronto para leitura abaixo."
+        });
+        return;
       }
 
       preencherApresentacao({
         ...discursoData,
+        audio_carregando: true
+      });
+      definirEstadoCarregando(false);
+
+      // Etapa 2: Síntese paralela da voz natural em WAV binário com token HMAC (fallback gracioso para texto)
+      let audioBlob = null;
+      let audioAviso = null;
+      try {
+        const { data: audioData, error: audioError } = await client.functions.invoke("parecer-ia", {
+          body: {
+            acao: "audio",
+            fala_texto: discursoData.fala_texto,
+            voz: vozSelecionada,
+            audio_token: audioToken
+          }
+        });
+
+        if (seqAtual !== estadoUi.geracaoSeq) return;
+
+        if (audioError) {
+          const detalheAudio = await extrairMensagemErroInvoke(audioError, "");
+          console.warn("[TributarioIA] Fallback para texto (áudio indisponível):", detalheAudio || audioError);
+          audioAviso = detalheAudio
+            ? `${detalheAudio} O parecer completo do Zeno já está pronto para leitura abaixo.`
+            : "Áudio temporariamente indisponível; o parecer completo da IA já está pronto para leitura abaixo.";
+        } else if (audioData instanceof Blob && audioData.size > 44) {
+          audioBlob = new Blob([audioData], { type: "audio/wav" });
+        } else if (audioData && audioData.audio_base64) {
+          discursoData.audio_base64 = audioData.audio_base64;
+          discursoData.audio_mime_type = audioData.audio_mime_type || "audio/wav";
+        } else {
+          audioAviso = "Não foi possível carregar o áudio; o texto completo da IA está disponível abaixo.";
+        }
+      } catch (audioErr) {
+        if (seqAtual !== estadoUi.geracaoSeq) return;
+        console.warn("[TributarioIA] Exceção na síntese de voz (fallback para texto):", audioErr);
+        audioAviso = "Áudio temporariamente indisponível; o texto completo da IA já está pronto para leitura abaixo.";
+      }
+
+      if (seqAtual !== estadoUi.geracaoSeq) return;
+      estadoUi.ultimoResultado = {
+        ...discursoData,
         audio_blob: audioBlob,
         audio_aviso: audioAviso
-      });
+      };
+      aplicarAudioPrincipalNaTela(estadoUi.ultimoResultado);
     } catch (err) {
       console.error("[TributarioIA] Erro ao gerar parecer:", err);
       mostrarErroPreparacao(err && err.message ? err.message : "Erro ao conectar com o serviço de IA.");

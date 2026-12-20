@@ -4067,6 +4067,42 @@
       );
     }
 
+    // ── TESTE 60: Otimização de Latência do Zeno (TTS Paralelo, Palco Imediato e Chat em 1 Viagem) ──
+    if (typeof require === "function") {
+      console.log("\nTeste 60: Otimização de Latência do Zeno (TTS Paralelo, Modelo Rápido no Chat e 1 Viagem)");
+      const fs60 = require("fs");
+      const path60 = require("path");
+      const root60 = path60.resolve(__dirname, "..");
+
+      const tribIa60 = require("../script/tributario_ia.js");
+      const jsIa60 = fs60.readFileSync(path60.join(root60, "script/tributario_ia.js"), "utf8");
+      const edge60 = fs60.readFileSync(path60.join(root60, "supabase/functions/parecer-ia/index.ts"), "utf8");
+
+      const payloadRapido = tribIa60.montarPayloadPerguntaChat({
+        pergunta: "Quanto tempo demora um inventário?",
+        voz: "Charon",
+        estrategiasIds: ["seguro_com_reserva"],
+        falaInicial: "Olá...",
+        historico: [],
+        simulacao: {}
+      });
+
+      assert(
+        payloadRapido.incluir_audio === true &&
+        jsIa60.includes("audio_carregando: true") &&
+        jsIa60.includes("estadoUi.geracaoSeq") &&
+        jsIa60.includes("aplicarAudioPrincipalNaTela") &&
+        !jsIa60.includes("innerHTML") &&
+        edge60.includes('Deno.env.get("GEMINI_CHAT_MODEL") || "gemini-3.5-flash-lite"') &&
+        edge60.includes('genConfig.thinking_level = "minimal"') &&
+        edge60.includes("entre 65 e 110 palavras") &&
+        edge60.includes("await Promise.all(") &&
+        edge60.includes("function bytesParaBase64(") &&
+        edge60.includes("const incluirAudio = body.incluir_audio !== false;"),
+        "ZenoLatencia[Paralelismo & 1-Trip Chat]: TTS em paralelo com retry, palco imediato com guard de sequência, gemini-3.5-flash-lite minimal e áudio embutido no chat"
+      );
+    }
+
     console.log("\n=================================================");
     console.log(`RESUMO DA SUÍTE DE TESTES:`);
     console.log(`   Total: ${totalTestes} | Passados: ${testesPassados} | Falhas: ${testesFalhados}`);
