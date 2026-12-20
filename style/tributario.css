@@ -2771,8 +2771,27 @@ body.pdf-exporting .add-note-toolbar {
   color: #334155;
 }
 
+.ia-field-label-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.ia-char-counter {
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+}
+
+.ia-char-counter.is-near-limit {
+  color: #b45309;
+}
+
 .ia-field select,
-.ia-field input {
+.ia-field input,
+.ia-field textarea {
   padding: 10px 12px;
   border-radius: 10px;
   border: 1.5px solid #cbd5e1;
@@ -2782,11 +2801,51 @@ body.pdf-exporting .add-note-toolbar {
   background: #ffffff;
 }
 
+.ia-field textarea {
+  resize: vertical;
+  min-height: 82px;
+  line-height: 1.45;
+}
+
 .ia-field select:focus,
-.ia-field input:focus {
+.ia-field input:focus,
+.ia-field textarea:focus {
   outline: none;
   border-color: #1d4ed8;
   box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.12);
+}
+
+.ia-next-step-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 11px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  font-size: 12px;
+  color: #1e3a8a;
+}
+
+.ia-btn-atalho-calibragem {
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid #1d4ed8;
+  background: #ffffff;
+  color: #1d4ed8;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.ia-btn-atalho-calibragem:hover {
+  background: #1d4ed8;
+  color: #ffffff;
 }
 
 .ia-alerta-erro {
@@ -2838,6 +2897,12 @@ body.pdf-exporting .add-note-toolbar {
   box-shadow: 0 2px 8px rgba(10, 27, 55, 0.08);
 }
 
+.ia-prep-tab.is-attention:not(.is-active) {
+  color: #0a1b37;
+  background: #eff6ff;
+  box-shadow: inset 0 0 0 1.5px #93c5fd;
+}
+
 .ia-tab-badge {
   font-size: 11px;
   font-weight: 700;
@@ -2845,6 +2910,11 @@ body.pdf-exporting .add-note-toolbar {
   border-radius: 999px;
   background: #e2e8f0;
   color: #334155;
+}
+
+.ia-tab-badge.is-highlight {
+  background: #dbeafe;
+  color: #1d4ed8;
 }
 
 .ia-prep-tab.is-active .ia-tab-badge {

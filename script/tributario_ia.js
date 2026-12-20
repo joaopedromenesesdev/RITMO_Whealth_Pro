@@ -46,13 +46,18 @@
   ];
   const IDS_NIVEIS_VALIDOS = new Set(NIVEIS_EXPLICACAO.map((n) => n.id));
   const MAX_OBJECOES_SELECIONADAS = 3;
+  const MAX_OBJECAO_PERSONALIZADA_CHARS = 800;
   const OBJECOES_CATALOGO = [
     { id: "deixar_para_depois", rotulo: "Deixar para depois" },
     { id: "acha_caro_fluxo", rotulo: "Acha caro / impacto no fluxo" },
     { id: "vender_imovel_resolve", rotulo: "Acha que vender imóvel resolve" },
     { id: "medo_perder_controle", rotulo: "Medo de perder controle dos bens" },
     { id: "inventario_simples", rotulo: "Acha que inventário é rápido" },
-    { id: "cetico_seguro_previdencia", rotulo: "Cético com seguro ou previdência" }
+    { id: "cetico_seguro_previdencia", rotulo: "Cético com seguro ou previdência" },
+    { id: "ja_tem_holding_contador", rotulo: "Já tem holding / contador cuida" },
+    { id: "prefere_investir_dinheiro", rotulo: "Prefere investir para render mais" },
+    { id: "resistencia_conjuge_familia", rotulo: "Resistência do cônjuge ou família" },
+    { id: "esperar_reforma_tributaria", rotulo: "Quer esperar a reforma tributária" }
   ];
   const IDS_OBJECOES_VALIDOS = new Set(OBJECOES_CATALOGO.map((o) => o.id));
   const VOZES_DISPONIVEIS = [
@@ -157,6 +162,15 @@
     return unicas;
   }
 
+  function sanitizarObjecaoPersonalizada(valor) {
+    if (typeof valor !== "string") return "";
+    return valor
+      .replace(/[\u0000-\u001F\u007F<>]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, MAX_OBJECAO_PERSONALIZADA_CHARS);
+  }
+
   function formatarDuracaoCurta(segundos) {
     const s = Math.max(0, Math.round(segundos));
     if (s < 60) return `${s}s`;
@@ -165,16 +179,24 @@
     return `${mins}m${resto < 10 ? "0" : ""}${resto}`;
   }
 
-  function calcularFaixaDuracaoEstimada(blocos, niveis, qtdObjecoes) {
-    const pesos = { baixa: 10, media: 18, alta: 32 };
-    let baseSegundos = 16;
+  function calcularFaixaDuracaoEstimada(blocos, niveis, qtdObjecoes, objecaoPersonalizada) {
+    const pesos = { baixa: 16, media: 28, alta: 42 };
+    let baseSegundos = 125;
     (Array.isArray(blocos) ? blocos : []).forEach((bloco) => {
       const nivel = (niveis && niveis[bloco.id]) || "media";
       baseSegundos += pesos[nivel] || pesos.media;
     });
-    const extrasObjecoes = Math.min(3, Math.max(0, Number(qtdObjecoes) || 0)) * 5;
-    const minSeg = Math.max(45, baseSegundos + extrasObjecoes - 8);
-    const maxSeg = Math.min(150, minSeg + 20);
+    const extrasObjecoes = Math.min(MAX_OBJECOES_SELECIONADAS, Math.max(0, Number(qtdObjecoes) || 0)) * 14;
+    const textoLimpo = typeof objecaoPersonalizada === "string"
+      ? sanitizarObjecaoPersonalizada(objecaoPersonalizada)
+      : "";
+    const temObjecaoDigitada = typeof objecaoPersonalizada === "boolean"
+      ? objecaoPersonalizada
+      : textoLimpo.length > 0;
+    const extraDigitada = temObjecaoDigitada ? (textoLimpo.length >= 250 ? 30 : 22) : 0;
+
+    const minSeg = Math.min(265, Math.max(210, baseSegundos + extrasObjecoes + extraDigitada - 10));
+    const maxSeg = Math.min(300, minSeg + 35);
     return {
       minSegundos: minSeg,
       maxSegundos: maxSeg,
@@ -368,6 +390,7 @@
     autorizadoAssessor: false,
     selecionadas: [],
     abaPreparacaoAtiva: "estrategias",
+    calibragemVisitada: false,
     niveisExplicacao: {},
     objecoesSelecionadas: [],
     audioUrlAtual: null,
@@ -463,9 +486,27 @@
     renderizarCalibragem();
   }
 
+  function obterObjecaoPersonalizadaAtual() {
+    if (typeof document === "undefined") return "";
+    const el = document.getElementById("ia_objecao_personalizada");
+    return el ? sanitizarObjecaoPersonalizada(el.value || "") : "";
+  }
+
+  function atualizarContadorObjecaoPersonalizada() {
+    const el = document.getElementById("ia_objecao_personalizada");
+    const contadorEl = document.getElementById("ia_objecao_contador");
+    if (!el || !contadorEl) return;
+    const tamanho = Math.min(MAX_OBJECAO_PERSONALIZADA_CHARS, String(el.value || "").length);
+    contadorEl.textContent = `${tamanho} / ${MAX_OBJECAO_PERSONALIZADA_CHARS}`;
+    contadorEl.classList.toggle("is-near-limit", tamanho >= Math.round(MAX_OBJECAO_PERSONALIZADA_CHARS * 0.9));
+  }
+
   function alternarAbaPreparacao(aba) {
     const alvo = aba === "calibragem" ? "calibragem" : "estrategias";
     estadoUi.abaPreparacaoAtiva = alvo;
+    if (alvo === "calibragem") {
+      estadoUi.calibragemVisitada = true;
+    }
     const btnEst = document.getElementById("ia_tab_btn_estrategias");
     const btnCal = document.getElementById("ia_tab_btn_calibragem");
     const panelEst = document.getElementById("ia_tab_panel_estrategias");
@@ -491,26 +532,42 @@
   function atualizarResumoCalibragem(blocos) {
     const badgeDuracao = document.getElementById("ia_duracao_estimada");
     const badgeTab = document.getElementById("ia_tab_calibragem_badge");
+    const btnCal = document.getElementById("ia_tab_btn_calibragem");
+    const objecaoDigitada = obterObjecaoPersonalizadaAtual();
+    const temTexto = objecaoDigitada.length > 0;
     const duracao = calcularFaixaDuracaoEstimada(
       blocos,
       estadoUi.niveisExplicacao,
-      estadoUi.objecoesSelecionadas.length
+      estadoUi.objecoesSelecionadas.length,
+      objecaoDigitada
     );
 
     if (badgeDuracao) {
       badgeDuracao.textContent = `Duração estimada: ${duracao.rotulo}`;
     }
+
+    const qtdAlta = blocos.filter((b) => estadoUi.niveisExplicacao[b.id] === "alta").length;
+    const qtdBaixa = blocos.filter((b) => estadoUi.niveisExplicacao[b.id] === "baixa").length;
+    const qtdObj = estadoUi.objecoesSelecionadas.length;
+    const temPersonalizacao = qtdAlta > 0 || qtdBaixa > 0 || qtdObj > 0 || temTexto;
+
+    if (btnCal) {
+      btnCal.classList.toggle("is-attention", !estadoUi.calibragemVisitada && !temPersonalizacao);
+    }
+
     if (badgeTab) {
-      const qtdAlta = blocos.filter((b) => estadoUi.niveisExplicacao[b.id] === "alta").length;
-      const qtdBaixa = blocos.filter((b) => estadoUi.niveisExplicacao[b.id] === "baixa").length;
-      const qtdObj = estadoUi.objecoesSelecionadas.length;
-      if (qtdAlta === 0 && qtdBaixa === 0 && qtdObj === 0) {
+      const precisaAtencao = !estadoUi.calibragemVisitada && !temPersonalizacao;
+      badgeTab.classList.toggle("is-highlight", precisaAtencao || qtdObj > 0 || temTexto);
+      if (precisaAtencao) {
+        badgeTab.textContent = "Revisar objeções";
+      } else if (!temPersonalizacao) {
         badgeTab.textContent = "Padrão: Média";
       } else {
         const partes = [];
         if (qtdAlta > 0) partes.push(`${qtdAlta} Alta`);
         if (qtdBaixa > 0) partes.push(`${qtdBaixa} Baixa`);
         if (qtdObj > 0) partes.push(`${qtdObj} obj.`);
+        if (temTexto) partes.push("+texto");
         badgeTab.textContent = partes.join(" • ") || "Personalizada";
       }
     }
@@ -886,7 +943,7 @@
           observacao_assessor: obsEl ? String(obsEl.value || "").trim().slice(0, 400) : "",
           niveis_explicacao: niveisNormalizados,
           objecoes_selecionadas: objecoesValidas,
-          objecao_personalizada: objecaoPersEl ? String(objecaoPersEl.value || "").trim().slice(0, 280) : "",
+          objecao_personalizada: sanitizarObjecaoPersonalizada(objecaoPersEl ? objecaoPersEl.value : ""),
           simulacao: contextoSimulacao
         }
       });
@@ -904,7 +961,7 @@
       }
 
       // Etapa 2: Síntese da voz natural em áudio WAV binário com token HMAC assinado (fallback gracioso para texto)
-      definirEstadoCarregando(true, "Etapa 2/2 — Sintetizando a voz do Zeno...");
+      definirEstadoCarregando(true, "Etapa 2/2 — Sintetizando áudio completo do Zeno (4 a 5 min)...");
       let audioBlob = null;
       let audioAviso = null;
 
@@ -993,6 +1050,8 @@
     const btnVerTexto = document.getElementById("ia_btn_ver_transcricao");
     const btnTabEstrategias = document.getElementById("ia_tab_btn_estrategias");
     const btnTabCalibragem = document.getElementById("ia_tab_btn_calibragem");
+    const btnIrCalibragem = document.getElementById("ia_btn_ir_calibragem");
+    const textareaObjecao = document.getElementById("ia_objecao_personalizada");
     const range = document.getElementById("ia_audio_progresso");
     const audioEl = document.getElementById("ia_audio_player");
 
@@ -1021,6 +1080,16 @@
     }
     if (btnTabCalibragem) {
       btnTabCalibragem.addEventListener("click", () => alternarAbaPreparacao("calibragem"));
+    }
+    if (btnIrCalibragem) {
+      btnIrCalibragem.addEventListener("click", () => alternarAbaPreparacao("calibragem"));
+    }
+    if (textareaObjecao) {
+      textareaObjecao.addEventListener("input", () => {
+        atualizarContadorObjecaoPersonalizada();
+        const blocos = calcularBlocosCalibragem(estadoUi.selecionadas, coletarContextoSimulacao());
+        atualizarResumoCalibragem(blocos);
+      });
     }
     if (btnPlay && audioEl) {
       btnPlay.addEventListener("click", () => {
@@ -1096,6 +1165,7 @@
     btnAbrir.hidden = false;
     renderizarListaEstrategias();
     renderizarObjecoes();
+    atualizarContadorObjecaoPersonalizada();
     renderizarCalibragem();
     vincularEventosModal();
   }
@@ -1113,11 +1183,13 @@
     NIVEIS_EXPLICACAO,
     OBJECOES_CATALOGO,
     VOZES_DISPONIVEIS,
+    MAX_OBJECAO_PERSONALIZADA_CHARS,
     extrairPrimeiroNome,
     validarSelecaoEstrategias,
     calcularBlocosCalibragem,
     normalizarNiveisExplicacao,
     validarSelecaoObjecoes,
+    sanitizarObjecaoPersonalizada,
     calcularFaixaDuracaoEstimada,
     coletarContextoSimulacao,
     formatarTempoAudio,

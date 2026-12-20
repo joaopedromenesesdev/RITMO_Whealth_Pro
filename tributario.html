@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="style/style.css?v=20261127a">
 
   <!-- CSS SOMENTE DESSA PÁGINA -->
-  <link rel="stylesheet" href="style/tributario.css?v=20261216a">
+  <link rel="stylesheet" href="style/tributario.css?v=20261220a">
   <link rel="icon" type="image/png" href="img/RITMO.png">
 
   <!-- PDF -->
@@ -1171,10 +1171,10 @@
             aria-selected="true" aria-controls="ia_tab_panel_estrategias" data-ia-tab="estrategias">
             1. Estratégias
           </button>
-          <button type="button" id="ia_tab_btn_calibragem" class="ia-prep-tab" role="tab"
+          <button type="button" id="ia_tab_btn_calibragem" class="ia-prep-tab is-attention" role="tab"
             aria-selected="false" aria-controls="ia_tab_panel_calibragem" data-ia-tab="calibragem">
             2. Calibragem &amp; Objeções
-            <span id="ia_tab_calibragem_badge" class="ia-tab-badge">Padrão: Média</span>
+            <span id="ia_tab_calibragem_badge" class="ia-tab-badge is-highlight">Revisar objeções</span>
           </button>
         </div>
 
@@ -1199,6 +1199,13 @@
                 placeholder="Ex.: Cliente quer evitar venda de imóveis e proteger a liquidez dos filhos">
             </div>
           </div>
+
+          <div class="ia-next-step-hint">
+            <span>Quer que o Zeno neutralize oposições específicas deste cliente na fala de 4 a 5 min?</span>
+            <button type="button" id="ia_btn_ir_calibragem" class="ia-btn-atalho-calibragem">
+              Ir para 2. Calibragem &amp; Objeções →
+            </button>
+          </div>
         </div>
 
         <div id="ia_tab_panel_calibragem" class="ia-tab-panel" role="tabpanel"
@@ -1210,7 +1217,7 @@
                 Baixa: citação direta • Média: contexto e impacto • Alta: didática completa com analogia
               </p>
             </div>
-            <span id="ia_duracao_estimada" class="ia-contador-badge">Duração estimada: ~55s – 1m15</span>
+            <span id="ia_duracao_estimada" class="ia-contador-badge">Duração estimada: ~3m30 – 4m05</span>
           </div>
 
           <div id="ia_calibragem_lista" class="ia-calibragem-lista" role="group"
@@ -1224,9 +1231,12 @@
             <div id="ia_objecoes_lista" class="ia-objecoes-chips" role="group"
               aria-label="Objeções frequentes do cliente"></div>
             <div class="ia-field ia-field-grow">
-              <label for="ia_objecao_personalizada">Objeção específica deste cliente (opcional)</label>
-              <input type="text" id="ia_objecao_personalizada" maxlength="280" autocomplete="off"
-                placeholder="Ex.: Tem receio de mexer nas cotas da empresa ou acha que a holding já resolve tudo">
+              <div class="ia-field-label-row">
+                <label for="ia_objecao_personalizada">Objeção específica deste cliente (opcional)</label>
+                <span id="ia_objecao_contador" class="ia-char-counter" aria-live="polite">0 / 800</span>
+              </div>
+              <textarea id="ia_objecao_personalizada" rows="3" maxlength="800" autocomplete="off"
+                placeholder="Descreva com detalhes o que o cliente resistiu ou questionou na reunião (ex.: disse que já tem holding, prefere deixar o dinheiro investido, receio do cônjuge ou quer esperar a reforma tributária)..."></textarea>
             </div>
           </div>
         </div>
@@ -1303,7 +1313,7 @@
   <script src="script/tributario_engine.js?v=20261215e"></script>
   <script src="script/tributario_charts.js?v=20261127a"></script>
   <script src="script/tributario.js?v=20261215f"></script>
-  <script src="script/tributario_ia.js?v=20261216a"></script>
+  <script src="script/tributario_ia.js?v=20261220a"></script>
 </body>
 
 </html>

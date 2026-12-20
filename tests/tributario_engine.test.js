@@ -3722,6 +3722,228 @@
       );
     }
 
+    // ── TESTE 57: Zeno Caminho 1 (Objeções 800 chars, Duração 3m30–5m00, Orçamento 520–720, Gemini 3.8 & Resiliência WAV) ──
+    if (typeof require === "function") {
+      console.log("\nTeste 57: Zeno Caminho 1 (Objeções, Sanitização, Duração, Orçamento 520-720, Gemini 3.8 e WAV)");
+      const fs57 = require("fs");
+      const path57 = require("path");
+      const vm57 = require("vm");
+      const root57 = path57.resolve(__dirname, "..");
+
+      const tribIa57 = require("../script/tributario_ia.js");
+      const html57 = fs57.readFileSync(path57.join(root57, "tributario.html"), "utf8");
+      const css57 = fs57.readFileSync(path57.join(root57, "style/tributario.css"), "utf8");
+      const jsIa57 = fs57.readFileSync(path57.join(root57, "script/tributario_ia.js"), "utf8");
+      const edge57 = fs57.readFileSync(path57.join(root57, "supabase/functions/parecer-ia/index.ts"), "utf8");
+
+      // 1. Catálogo sincronizado de 10 objeções entre front e backend
+      const novasObjecoesEsperadas = [
+        "ja_tem_holding_contador",
+        "prefere_investir_dinheiro",
+        "resistencia_conjuge_familia",
+        "esperar_reforma_tributaria"
+      ];
+      const idsFront57 = tribIa57.OBJECOES_CATALOGO.map((o) => o.id);
+      const todosIdsNoBackend = idsFront57.every((id) => new RegExp(`\\b${id}\\s*:`).test(edge57));
+      const selecaoNovas = tribIa57.validarSelecaoObjecoes([
+        "ja_tem_holding_contador",
+        "prefere_investir_dinheiro",
+        "resistencia_conjuge_familia",
+        "esperar_reforma_tributaria"
+      ]);
+      assert(
+        idsFront57.length === 10 &&
+        novasObjecoesEsperadas.every((id) => idsFront57.includes(id)) &&
+        todosIdsNoBackend &&
+        selecaoNovas.length === 3,
+        "ZenoCaminho1[Catálogo Objeções]: 10 objeções sincronizadas entre front e backend, incluindo as 4 novas objeções patrimoniais e limite máx. 3"
+      );
+
+      // 2. Textarea 800 chars, contador via textContent, destaque aba 2 e sanitização anti-XSS
+      const sujo57 = "  <script>alert(1)</script> Cliente\u0007 disse\tque   já tem holding  " + "x".repeat(900);
+      const limpo57 = tribIa57.sanitizarObjecaoPersonalizada(sujo57);
+      assert(
+        tribIa57.MAX_OBJECAO_PERSONALIZADA_CHARS === 800 &&
+        limpo57.length === 800 &&
+        !limpo57.includes("<") &&
+        !limpo57.includes(">") &&
+        !limpo57.includes("\u0007") &&
+        tribIa57.sanitizarObjecaoPersonalizada(null) === "" &&
+        html57.includes('<textarea id="ia_objecao_personalizada"') &&
+        html57.includes('maxlength="800"') &&
+        html57.includes('id="ia_objecao_contador"') &&
+        html57.includes('id="ia_btn_ir_calibragem"') &&
+        !jsIa57.includes("innerHTML") &&
+        css57.includes(".ia-char-counter") &&
+        css57.includes(".ia-next-step-hint"),
+        "ZenoCaminho1[UI & Anti-XSS]: textarea 800 chars, contador textContent, destaque aba 2, zero innerHTML e sanitização segura"
+      );
+
+      // 3. Duração estimada (3m30 a 5m00) contabilizando objeção digitada
+      const blocosBase57 = tribIa57.calcularBlocosCalibragem(["seguro_com_reserva"], { patrimonio: { offshore_brl: 0 } });
+      const niveisMedia57 = tribIa57.normalizarNiveisExplicacao(blocosBase57, {});
+      const durSemTexto = tribIa57.calcularFaixaDuracaoEstimada(blocosBase57, niveisMedia57, 0, "");
+      const durComTextoCurto = tribIa57.calcularFaixaDuracaoEstimada(blocosBase57, niveisMedia57, 0, "Cliente acha que a holding resolve tudo.");
+      const durComTextoLongo = tribIa57.calcularFaixaDuracaoEstimada(blocosBase57, niveisMedia57, 2, "Oposição detalhada ".repeat(20));
+      const blocosMax57 = tribIa57.calcularBlocosCalibragem(["seguro_com_reserva", "previdencia"], { patrimonio: { offshore_brl: 900000 } });
+      const niveisAlta57 = {
+        diagnostico_itcmd: "alta",
+        liquidez_imobilizado: "alta",
+        sucessao_internacional: "alta",
+        estrategia_seguro_com_reserva: "alta",
+        estrategia_previdencia: "alta"
+      };
+      const durMaxima57 = tribIa57.calcularFaixaDuracaoEstimada(blocosMax57, niveisAlta57, 3, "Oposição longa ".repeat(30));
+      assert(
+        durSemTexto.minSegundos >= 210 &&
+        durSemTexto.maxSegundos <= 300 &&
+        durComTextoCurto.minSegundos > durSemTexto.minSegundos &&
+        durComTextoLongo.maxSegundos >= durComTextoCurto.maxSegundos &&
+        durMaxima57.maxSegundos === 300 &&
+        durSemTexto.rotulo.includes("3m30") &&
+        durMaxima57.rotulo.includes("5m00"),
+        "ZenoCaminho1[Duração Estimada]: faixa real ~3m30–5m00 contabilizando objeção digitada e profundidade"
+      );
+
+      // 4. Avaliação em VM das funções puras do backend (orçamento 520-720, sanitizarTextoParaAudio, chunking <= 2 blocos e concatenação WAV)
+      const extrairFn = (src, nome) => {
+        const normalizado = src.replace(/\r\n/g, "\n");
+        const inicio = normalizado.indexOf(`\nfunction ${nome}(`);
+        if (inicio < 0) throw new Error(`Função ${nome} não encontrada em parecer-ia/index.ts`);
+        const fim = normalizado.indexOf("\n}\n", inicio);
+        if (fim < 0) throw new Error(`Fechamento da função ${nome} não encontrado`);
+        return normalizado.slice(inicio + 1, fim + 2);
+      };
+      const paraJs = (tsCode) => tsCode
+        .replace(/:\s*Record<string,\s*string>/g, "")
+        .replace(/:\s*Record<string,\s*number>/g, "")
+        .replace(/:\s*\{\s*minPalavras:\s*number;\s*maxPalavras:\s*number\s*\}/g, "")
+        .replace(/:\s*\{\s*audioFormat:\s*number;[\s\S]*?pcmData:\s*Uint8Array;\s*\}\s*\|\s*null/g, "")
+        .replace(/:\s*Uint8Array\[\]/g, "")
+        .replace(/:\s*Uint8Array\s*\|\s*null/g, "")
+        .replace(/:\s*Uint8Array/g, "")
+        .replace(/:\s*RegExpExecArray\s*\|\s*null/g, "")
+        .replace(/:\s*RegExp/g, "")
+        .replace(/:\s*string\[\]/g, "")
+        .replace(/:\s*unknown/g, "")
+        .replace(/:\s*string/g, "")
+        .replace(/:\s*number/g, "")
+        .replace(/:\s*boolean/g, "")
+        .replace(/infos\[0\]!/g, "infos[0]")
+        .replace(/infos\[i\]!/g, "infos[i]")
+        .replace(/info!\./g, "info.");
+
+      const trechoBackendJs = paraJs([
+        "const LIMITE_AUDIO_BLOCO_UNICO = 2600;",
+        extrairFn(edge57, "calcularOrcamentoPalavras"),
+        extrairFn(edge57, "sanitizarTextoParaAudio"),
+        extrairFn(edge57, "encontrarMelhorCorte"),
+        extrairFn(edge57, "dividirTextoEmBlocosAudio"),
+        extrairFn(edge57, "lerAscii"),
+        extrairFn(edge57, "extrairInfoWavPcm"),
+        extrairFn(edge57, "concatenarWavsPcm"),
+        "({ calcularOrcamentoPalavras, sanitizarTextoParaAudio, dividirTextoEmBlocosAudio, extrairInfoWavPcm, concatenarWavsPcm });"
+      ].join("\n"));
+
+      const backendFns = vm57.runInNewContext(trechoBackendJs, {
+        Uint8Array,
+        DataView,
+        Math,
+        Array,
+        Object,
+        Infinity,
+        String
+      });
+
+      const orcBase = backendFns.calcularOrcamentoPalavras({ a: "media", b: "media", c: "media" }, 0, false, 0);
+      const orcComObj = backendFns.calcularOrcamentoPalavras({ a: "media", b: "media", c: "media" }, 1, true, 120);
+      const orcMax = backendFns.calcularOrcamentoPalavras({ a: "alta", b: "alta", c: "alta", d: "alta", e: "alta" }, 3, true, 400);
+      assert(
+        orcBase.minPalavras >= 520 &&
+        orcBase.maxPalavras <= 720 &&
+        orcComObj.minPalavras > orcBase.minPalavras &&
+        orcMax.minPalavras === 640 &&
+        orcMax.maxPalavras === 720,
+        "ZenoCaminho1[Orçamento Palavras]: faixa 520–720 palavras com peso real para objeções marcadas e digitada"
+      );
+
+      // Preservação de \n\n no texto de áudio e chunking em no máximo 2 blocos (> 2600 chars)
+      const textoComParagrafos = "Primeiro parágrafo de teste.\r\n\r\n\r\nSegundo parágrafo   limpo.\u0007";
+      const textoAudioLimpo = backendFns.sanitizarTextoParaAudio(textoComParagrafos, 5800);
+      const curtoBlocos = backendFns.dividirTextoEmBlocosAudio("A".repeat(2500));
+      const longoTexto = [
+        "Parágrafo um com explicação patrimonial completa. ".repeat(30).trim(),
+        "Parágrafo dois com contraste financeiro real. ".repeat(30).trim(),
+        "Parágrafo três neutralizando objeção do cliente. ".repeat(30).trim(),
+        "Parágrafo quatro com fechamento consultivo na mesa. ".repeat(25).trim()
+      ].join("\n\n");
+      const longoBlocos = backendFns.dividirTextoEmBlocosAudio(longoTexto);
+      assert(
+        textoAudioLimpo === "Primeiro parágrafo de teste.\n\nSegundo parágrafo limpo." &&
+        curtoBlocos.length === 1 &&
+        longoTexto.length > 2600 &&
+        longoBlocos.length === 2 &&
+        longoBlocos[0].endsWith(".") &&
+        longoBlocos[1].startsWith("Parágrafo"),
+        "ZenoCaminho1[Chunking Áudio]: preserva quebras de parágrafo, mantém 1 bloco até 2600 chars e divide >2600 em no máximo 2 blocos balanceados"
+      );
+
+      // Concatenação WAV lossless (24kHz mono 16-bit PCM + 250ms silêncio = 12000 bytes)
+      const criarWavTeste = (sampleCount, fillVal) => {
+        const pcmBytes = sampleCount * 2;
+        const buf = new Uint8Array(44 + pcmBytes);
+        const view = new DataView(buf.buffer);
+        const wAscii = (pos, s) => { for (let k = 0; k < s.length; k++) buf[pos + k] = s.charCodeAt(k); };
+        wAscii(0, "RIFF");
+        view.setUint32(4, 36 + pcmBytes, true);
+        wAscii(8, "WAVE");
+        wAscii(12, "fmt ");
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true);
+        view.setUint16(22, 1, true);
+        view.setUint32(24, 24000, true);
+        view.setUint32(28, 48000, true);
+        view.setUint16(32, 2, true);
+        view.setUint16(34, 16, true);
+        wAscii(36, "data");
+        view.setUint32(40, pcmBytes, true);
+        for (let s = 0; s < sampleCount; s++) view.setInt16(44 + s * 2, fillVal, true);
+        return buf;
+      };
+      const wavA = criarWavTeste(100, 1234);
+      const wavB = criarWavTeste(150, -2345);
+      const wavUnido = backendFns.concatenarWavsPcm([wavA, wavB], 250);
+      const infoUnido = backendFns.extrairInfoWavPcm(wavUnido);
+      const viewUnido = new DataView(wavUnido.buffer, wavUnido.byteOffset, wavUnido.byteLength);
+      const esperadoPcmBytes = 200 + 12000 + 300;
+      assert(
+        wavUnido &&
+        infoUnido &&
+        infoUnido.sampleRate === 24000 &&
+        infoUnido.pcmData.length === esperadoPcmBytes &&
+        wavUnido.length === 44 + esperadoPcmBytes &&
+        viewUnido.getInt16(44, true) === 1234 &&
+        viewUnido.getInt16(44 + 200, true) === 0 &&
+        viewUnido.getInt16(44 + 200 + 12000, true) === -2345,
+        "ZenoCaminho1[Concatenação WAV]: junta blocos RIFF/PCM 24kHz com pausa de 250ms mantendo cabeçalho e amostras íntegras"
+      );
+
+      // 5. Modelo Gemini 3.8 Flash, fallbacks, prompt 4 passos + few-shot, MAX_AUDIO_CHARS=5800 e HMAC separado
+      assert(
+        edge57.includes('Deno.env.get("GEMINI_TEXT_MODEL") || "gemini-3.8-flash"') &&
+        edge57.includes('"gemini-3.6-flash"') &&
+        edge57.includes('modeloAtual === "gemini-3.8-flash"') &&
+        edge57.includes("const MAX_AUDIO_CHARS = 5800;") &&
+        edge57.includes("const MAX_AUDIO_BUDGET_MS = 55000;") &&
+        edge57.includes("QUEBRA INVISÍVEL DE OBJEÇÕES (FRAMEWORK EM 4 PASSOS)") &&
+        edge57.includes("Framework Invisível de Quebra de Objeção em 4 Passos") &&
+        edge57.includes("FEW-SHOT CONSULTIVO") &&
+        edge57.includes("validarAudioToken(body.audio_token, user.id, falaTextoValidacao)") &&
+        edge57.includes("sintetizarVozGeminiBytes(falaTextoAudio, vozSolicitada)"),
+        "ZenoCaminho1[Backend Prompt & Resiliência]: gemini-3.8-flash com fallbacks, framework 4 passos + few-shot, MAX_AUDIO_CHARS=5800, budget 55s e HMAC/parágrafos preservados"
+      );
+    }
+
     console.log("\n=================================================");
     console.log(`RESUMO DA SUÍTE DE TESTES:`);
     console.log(`   Total: ${totalTestes} | Passados: ${testesPassados} | Falhas: ${testesFalhados}`);
