@@ -4289,9 +4289,12 @@
         styleCss62.includes("padding-bottom: 76px;") &&
         styleCss62.includes("grid-template-columns: minmax(0, 1fr) auto;") &&
         styleCss62.includes("grid-column: 1 / -1;") &&
+        styleCss62.includes(".master-usability-header-actions") &&
+        styleCss62.includes("order: -1;") &&
+        styleCss62.includes(".master-usability-modal") &&
         !styleCss62.includes("flex-direction: column;\n     padding: 12px 16px;") &&
         loginCss62.includes("min-height: 100dvh;"),
-        "Responsivo[CSS Multi-Viewport]: regras mobile e tablet presentes em todas as telas, navbar 2-linhas sem corte e sem colisão de botões flutuantes"
+        "Responsivo[CSS Multi-Viewport]: regras mobile e tablet presentes em todas as telas, navbar 2-linhas, popup Master rolável e sem colisão de botões flutuantes"
       );
     }
 
