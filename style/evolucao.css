@@ -469,6 +469,31 @@
   }
 }
 
+@media (orientation: portrait) {
+  .grafico-fullscreen-overlay.is-open .grafico-fullscreen-card {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    width: calc(100dvh - 16px);
+    height: calc(100vw - 16px);
+    max-width: none;
+    max-height: none;
+    transform: translate(-50%, -50%) rotate(90deg);
+    transform-origin: center center;
+    padding: 10px 14px;
+    gap: 6px;
+  }
+
+  .grafico-fullscreen-overlay.is-open .grafico-fullscreen-header h3 {
+    font-size: 14px;
+    margin-bottom: 2px;
+  }
+
+  .grafico-fullscreen-overlay.is-open .grafico-fullscreen-dica {
+    display: none;
+  }
+}
+
 @media (orientation: landscape) and (max-height: 540px) {
   .grafico-fullscreen-overlay {
     padding: 6px;

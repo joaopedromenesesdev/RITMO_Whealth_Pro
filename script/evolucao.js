@@ -492,6 +492,41 @@ function renderChart(labels, data, cdi, ipca) {
   }
 }
 
+function estaFullscreenRotacionadoCSS() {
+  return window.innerHeight > window.innerWidth;
+}
+
+function atualizarTooltipGraficoRotacionado(evento) {
+  if (!graficoFullscreen || !estaFullscreenRotacionadoCSS()) return;
+  const canvasFs = document.getElementById("graficoEvolucaoFullscreen");
+  if (!canvasFs || !graficoFullscreen.scales || !graficoFullscreen.scales.x) return;
+
+  const ponto = evento.touches && evento.touches.length ? evento.touches[0] : evento;
+  if (!ponto || typeof ponto.clientY !== "number") return;
+
+  const rect = canvasFs.getBoundingClientRect();
+  if (!rect || rect.height <= 0) return;
+
+  // Em rotate(90deg) horário, o eixo Y visual na tela corresponde ao eixo X do canvas
+  const localX = ((ponto.clientY - rect.top) / rect.height) * canvasFs.clientWidth;
+  const xScale = graficoFullscreen.scales.x;
+  const idxBruto = xScale.getValueForPixel(localX);
+  const totalPontos = (ultimoEstadoGrafico && ultimoEstadoGrafico.labels) ? ultimoEstadoGrafico.labels.length : 0;
+  if (totalPontos <= 0 || !Number.isFinite(idxBruto)) return;
+
+  const idx = Math.max(0, Math.min(totalPontos - 1, Math.round(idxBruto)));
+  const ativos = graficoFullscreen.data.datasets.map((_, datasetIndex) => ({ datasetIndex, index: idx }));
+  const yCenter = graficoFullscreen.chartArea
+    ? (graficoFullscreen.chartArea.top + graficoFullscreen.chartArea.bottom) / 2
+    : canvasFs.clientHeight / 2;
+
+  graficoFullscreen.setActiveElements(ativos);
+  if (graficoFullscreen.tooltip && typeof graficoFullscreen.tooltip.setActiveElements === "function") {
+    graficoFullscreen.tooltip.setActiveElements(ativos, { x: xScale.getPixelForValue(idx), y: yCenter });
+  }
+  graficoFullscreen.update("none");
+}
+
 function renderizarGraficoFullscreen() {
   if (!ultimoEstadoGrafico) return;
   const canvasFs = document.getElementById("graficoEvolucaoFullscreen");
@@ -509,15 +544,33 @@ function renderizarGraficoFullscreen() {
     graficoFullscreen.destroy();
   }
   const { labels, data, cdi, ipca } = ultimoEstadoGrafico;
-  graficoFullscreen = new Chart(ctxFs, criarConfigGraficoEvolucao(ctxFs, labels, data, cdi, ipca));
+  const config = criarConfigGraficoEvolucao(ctxFs, labels, data, cdi, ipca);
+  if (estaFullscreenRotacionadoCSS()) {
+    // Em modo rotacionado via CSS, o rastreamento de toque manual garante precisão 1:1
+    config.options.events = [];
+  }
+  graficoFullscreen = new Chart(ctxFs, config);
 }
 
-function abrirGraficoFullscreen() {
+async function abrirGraficoFullscreen() {
   const modalFs = document.getElementById("modal_grafico_evolucao_fullscreen");
   if (!modalFs) return;
   modalFs.hidden = false;
   modalFs.classList.add("is-open");
   document.body.style.overflow = "hidden";
+
+  // Tenta rotação nativa horizontal; se bloqueado (iOS / Custom Tab / rotação travada), o CSS 90° já garante modo horizontal
+  try {
+    if (typeof modalFs.requestFullscreen === "function" && !document.fullscreenElement) {
+      await modalFs.requestFullscreen();
+    }
+    if (screen.orientation && typeof screen.orientation.lock === "function") {
+      await screen.orientation.lock("landscape");
+    }
+  } catch (e) {
+    // Fallback silencioso para rotação CSS 90°
+  }
+
   requestAnimationFrame(() => renderizarGraficoFullscreen());
 }
 
@@ -531,6 +584,14 @@ function fecharGraficoFullscreen() {
     graficoFullscreen.destroy();
     graficoFullscreen = null;
   }
+  try {
+    if (screen.orientation && typeof screen.orientation.unlock === "function") {
+      screen.orientation.unlock();
+    }
+    if (document.fullscreenElement && typeof document.exitFullscreen === "function") {
+      document.exitFullscreen().catch(() => {});
+    }
+  } catch (e) { }
   document.body.style.overflow = "";
 }
 
@@ -538,6 +599,7 @@ function inicializarGraficoFullscreen() {
   const btnExpandir = document.getElementById("btn_expandir_grafico_evolucao");
   const btnFechar = document.getElementById("btn_fechar_grafico_fullscreen");
   const modalFs = document.getElementById("modal_grafico_evolucao_fullscreen");
+  const canvasFs = document.getElementById("graficoEvolucaoFullscreen");
 
   if (btnExpandir) {
     btnExpandir.addEventListener("click", abrirGraficoFullscreen);
@@ -550,6 +612,16 @@ function inicializarGraficoFullscreen() {
       if (e.target === modalFs) fecharGraficoFullscreen();
     });
   }
+  if (canvasFs) {
+    canvasFs.addEventListener("touchstart", atualizarTooltipGraficoRotacionado, { passive: true });
+    canvasFs.addEventListener("touchmove", atualizarTooltipGraficoRotacionado, { passive: true });
+    canvasFs.addEventListener("pointerdown", atualizarTooltipGraficoRotacionado);
+  }
+  window.addEventListener("resize", () => {
+    if (modalFs && modalFs.classList.contains("is-open") && !modalFs.hidden) {
+      requestAnimationFrame(() => renderizarGraficoFullscreen());
+    }
+  });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && modalFs && modalFs.classList.contains("is-open")) {
       fecharGraficoFullscreen();
