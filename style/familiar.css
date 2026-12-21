@@ -761,3 +761,54 @@
     transform: translateY(0);
   }
 }
+
+/* =========================================================
+   OTIMIZAÇÃO RESPONSIVA — TABLET & CELULAR (FAMILIAR)
+   ========================================================= */
+@media (max-width: 1024px) {
+  .container_familia {
+    gap: 24px;
+    padding: 0 18px;
+  }
+
+  .organograma-section {
+    padding: 28px 24px;
+    margin: 15px 18px 36px 18px;
+  }
+}
+
+@media (max-width: 768px) {
+  .familiar-acoes {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0 14px;
+    margin: 28px auto 40px auto;
+    gap: 12px;
+  }
+
+  .familiar-acoes .btn-prev,
+  .familiar-acoes .btn-toggle-organograma,
+  .familiar-acoes .btn-next {
+    width: 100%;
+    justify-content: center;
+    box-sizing: border-box;
+    padding: 13px 20px;
+    font-size: 14px;
+  }
+
+  .organograma-section {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+@media (max-width: 480px) {
+  .tab-card-container {
+    padding: 18px 14px;
+  }
+
+  .tab-btn-familiar {
+    min-width: 115px;
+    font-size: 12px;
+  }
+}

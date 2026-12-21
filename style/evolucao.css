@@ -294,13 +294,48 @@
   }
 
   .container_evolucao {
-    padding: 0 12px;
+    padding: 0;
     gap: 20px;
+  }
+
+  .chart-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .chart-legend-custom {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .grafico-container {
+    min-height: 300px;
+  }
+
+  .btn-next {
+    width: 100%;
+    justify-content: center;
+    padding: 15px 24px;
+    box-sizing: border-box;
   }
 }
 
 @media (max-width: 480px) {
   .insight-content h2 {
     font-size: 18px;
+  }
+
+  .botoes {
+    flex-direction: column;
+  }
+
+  .label-row {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .grafico-container {
+    min-height: 260px;
   }
 }

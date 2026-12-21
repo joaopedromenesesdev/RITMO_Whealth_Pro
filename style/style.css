@@ -3705,3 +3705,138 @@
   from { transform: translateY(12px) scale(0.98); opacity: 0; }
   to { transform: translateY(0) scale(1); opacity: 1; }
 }
+
+/* =========================================================
+   OTIMIZAÇÃO RESPONSIVA GLOBAL — TABLET & CELULAR
+   ========================================================= */
+html {
+  max-width: 100%;
+  overflow-x: hidden;
+  -webkit-text-size-adjust: 100%;
+}
+
+@media (max-width: 1024px) {
+  .container_global {
+    padding: 0 18px !important;
+  }
+
+  .navbar {
+    padding: 12px 20px;
+    gap: 12px;
+  }
+
+  .menu {
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .master-tabs-bar {
+    padding: 10px 16px 0;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .master-tab-btn {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .master-tab-content {
+    padding: 16px;
+  }
+}
+
+@media (max-width: 768px) {
+  body {
+    background-attachment: scroll;
+    padding-bottom: 76px;
+  }
+
+  .container_global {
+    max-width: 100% !important;
+    padding: 0 12px !important;
+    margin: 18px auto !important;
+  }
+
+  .navbar {
+    padding: 10px 14px;
+  }
+
+  .menu a {
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .btn-limpar {
+    margin-left: 0;
+  }
+
+  .btn-prev,
+  .btn-next {
+    min-height: 44px;
+    padding: 12px 22px;
+    font-size: 14px;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+
+  .floating-support-wrapper {
+    bottom: 16px;
+    right: 14px;
+  }
+
+  .floating-support-trigger {
+    padding: 10px 14px;
+    font-size: 12px;
+  }
+
+  .master-filters-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .master-filter-input,
+  .master-filter-select {
+    width: 100% !important;
+    min-width: 0 !important;
+    flex: 1 1 100% !important;
+  }
+
+  .master-kpi-grid {
+    padding: 14px 16px;
+  }
+
+  .pace-lista-vendas-modal,
+  .modal-ativos-card {
+    width: 95vw !important;
+    max-width: 95vw !important;
+    max-height: 90dvh !important;
+  }
+}
+
+@media (max-width: 480px) {
+  .floating-support-trigger {
+    padding: 9px 12px;
+    font-size: 11.5px;
+    gap: 6px;
+  }
+
+  .pace-venda-footer,
+  .modal-ativos-footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .pace-venda-footer button,
+  .modal-ativos-footer button {
+    width: 100%;
+    justify-content: center;
+  }
+}

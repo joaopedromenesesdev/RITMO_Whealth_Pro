@@ -377,11 +377,45 @@ body {
   }
 }
 
-/* ── Responsivo ── */
-@media (max-width: 480px) {
+/* ── Responsivo (Tablet e Celular) ── */
+@media (max-width: 768px) {
+  body,
+  .login-wrapper {
+    min-height: 100dvh;
+  }
+
+  .login-wrapper {
+    padding: 24px 16px;
+  }
+
   .login-card {
-    padding: 30px 18px;
-    width: 92%;
+    padding: 34px 28px;
+  }
+
+  .login-card input:not([type="checkbox"]):not([type="radio"]) {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .login-wrapper {
+    padding: 16px 12px;
+  }
+
+  .login-card {
+    padding: 26px 18px;
+    width: 100%;
+    max-width: 100%;
+    border-radius: 16px;
     margin: 0 auto;
+  }
+
+  .login-logo-text {
+    font-size: 17px;
+    letter-spacing: 2.2px;
+  }
+
+  .login-header h2 {
+    font-size: 20px;
   }
 }

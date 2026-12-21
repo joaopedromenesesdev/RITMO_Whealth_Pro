@@ -4223,6 +4223,75 @@
       );
     }
 
+    // ── TESTE 62: Responsividade Mobile & Tablet + Escala Segura do Preview A4 ──
+    if (typeof require === "function") {
+      console.log("\nTeste 62: Responsividade Mobile & Tablet + Escala Segura do Preview A4");
+      const fs62 = require("fs");
+      const path62 = require("path");
+      const vm62 = require("vm");
+      const root62 = path62.resolve(__dirname, "..");
+
+      const tribJs62 = fs62.readFileSync(path62.join(root62, "script/tributario.js"), "utf8");
+      const norm62 = tribJs62.replace(/\r\n/g, "\n");
+      const iniFn62 = norm62.indexOf("\nfunction calcularEscalaPreviewRelatorio(");
+      const fimFn62 = norm62.indexOf("\n}\n", iniFn62);
+      const fnScaleSrc = norm62.slice(iniFn62 + 1, fimFn62 + 2) + "\ncalcularEscalaPreviewRelatorio;";
+      const calcularEscalaPreviewRelatorio = vm62.runInNewContext(fnScaleSrc, { Math, Number });
+
+      // 1. Escala pura para desktop, tablet, celular e piso seguro
+      const escDesktop = calcularEscalaPreviewRelatorio(1000, 794);
+      const escTablet = calcularEscalaPreviewRelatorio(720, 794);
+      const escMobile = calcularEscalaPreviewRelatorio(360, 794);
+      const escPiso = calcularEscalaPreviewRelatorio(180, 794);
+      const escInvalido = calcularEscalaPreviewRelatorio(0, 794);
+      assert(
+        escDesktop === 1 &&
+        escTablet > 0.85 && escTablet < 0.95 &&
+        escMobile > 0.42 && escMobile < 0.48 &&
+        escPiso === 0.35 &&
+        escInvalido === 1,
+        "Responsivo[Preview A4 Escala]: mantém 1 no desktop, reduz proporcionalmente no tablet/celular e respeita piso 0.35"
+      );
+
+      // 2. Proteção da exportação PDF e limpeza do listener resize
+      assert(
+        tribJs62.includes("window.removeEventListener(\"resize\", ajustarEscalaPreviewRelatorio)") &&
+        tribJs62.includes("window.addEventListener(\"resize\", ajustarEscalaPreviewRelatorio)") &&
+        tribJs62.includes("resetarEscalaPreviewRelatorio(clone);") &&
+        tribJs62.includes("document.body.classList.contains(\"pdf-exporting\")"),
+        "Responsivo[PDF Safe]: reseta escala durante pdf-exporting, restaura no finally e limpa listener resize ao fechar preview"
+      );
+
+      // 3. Regras CSS críticas em todas as telas (zero colisão flutuante, Nova Simulação, Tablet Patrimônio, Tributário/Zeno)
+      const dashCss62 = fs62.readFileSync(path62.join(root62, "style/dashboard.css"), "utf8");
+      const novaCss62 = fs62.readFileSync(path62.join(root62, "style/nova_simulacao.css"), "utf8");
+      const patCss62 = fs62.readFileSync(path62.join(root62, "style/patrimonio.css"), "utf8");
+      const famCss62 = fs62.readFileSync(path62.join(root62, "style/familiar.css"), "utf8");
+      const evoCss62 = fs62.readFileSync(path62.join(root62, "style/evolucao.css"), "utf8");
+      const tribCss62 = fs62.readFileSync(path62.join(root62, "style/tributario.css"), "utf8");
+      const styleCss62 = fs62.readFileSync(path62.join(root62, "style/style.css"), "utf8");
+      const loginCss62 = fs62.readFileSync(path62.join(root62, "style/login.css"), "utf8");
+
+      assert(
+        dashCss62.includes("left: 14px;") &&
+        dashCss62.includes("right: auto;") &&
+        novaCss62.includes("@media (max-width: 768px)") &&
+        novaCss62.includes("@media (max-width: 480px)") &&
+        novaCss62.includes("max-width: 78vw") &&
+        patCss62.includes("@media (max-width: 1100px)") &&
+        patCss62.includes("flex-wrap: wrap;") &&
+        famCss62.includes("@media (max-width: 1024px)") &&
+        evoCss62.includes("min-height: 300px;") &&
+        tribCss62.includes("overflow-x: hidden;") &&
+        tribCss62.includes(".apolice-metric-sub") &&
+        tribCss62.includes(".comparativo-liquidez-grid") &&
+        tribCss62.includes(".modal-consultor-ia-dialog") &&
+        styleCss62.includes("padding-bottom: 76px;") &&
+        loginCss62.includes("min-height: 100dvh;"),
+        "Responsivo[CSS Multi-Viewport]: regras mobile e tablet presentes em todas as telas, sem colisão de botões flutuantes"
+      );
+    }
+
     console.log("\n=================================================");
     console.log(`RESUMO DA SUÍTE DE TESTES:`);
     console.log(`   Total: ${totalTestes} | Passados: ${testesPassados} | Falhas: ${testesFalhados}`);

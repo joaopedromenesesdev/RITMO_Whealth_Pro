@@ -1339,9 +1339,11 @@ body.pdf-exporting .capa {
 .modal-body {
   flex: 1;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 24px;
   display: flex;
   justify-content: center;
+  align-items: flex-start;
   background: #ffffff !important;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -3737,5 +3739,122 @@ body.pdf-exporting .add-note-toolbar {
   .btn-consultor-ia,
   .modal-consultor-ia {
     display: none !important;
+  }
+}
+
+/* =========================================================
+   OTIMIZAÇÃO RESPONSIVA — TABLET & CELULAR (TRIBUTÁRIO + ZENO)
+   ========================================================= */
+@media (max-width: 1024px) {
+  .modal-content {
+    height: 94dvh !important;
+  }
+
+  .modal-consultor-ia {
+    padding: 14px;
+  }
+
+  .modal-consultor-ia-dialog {
+    max-height: 92dvh;
+  }
+}
+
+@media (max-width: 768px) {
+  .comparativo-liquidez-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .dropdown-menu-notas {
+    width: min(260px, calc(100vw - 32px));
+    max-width: calc(100vw - 32px);
+    left: auto;
+    right: 0;
+  }
+
+  .modal-content {
+    height: 96dvh !important;
+  }
+
+  .modal-actions {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .modal-consultor-ia {
+    padding: 8px;
+  }
+
+  .modal-consultor-ia-dialog {
+    max-width: 100%;
+    max-height: 96dvh;
+    border-radius: 16px;
+  }
+
+  .modal-consultor-ia-header {
+    padding: 14px 16px;
+    gap: 10px;
+  }
+
+  .modal-consultor-ia-header h2 {
+    font-size: 15px;
+  }
+
+  .modal-consultor-ia-header p {
+    font-size: 11.5px;
+  }
+
+  .modal-consultor-ia-body {
+    padding: 14px 16px 18px 16px;
+    gap: 12px;
+  }
+
+  .ia-footer-prep {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .ia-nota-privacidade {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .ia-btn-primario {
+    width: 100%;
+    text-align: center;
+    min-height: 44px;
+  }
+
+  .ia-chat-form-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ia-btn-chat-enviar {
+    width: 100%;
+    min-height: 42px;
+  }
+
+  .ia-chat-msg {
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 640px) {
+  .apolice-metric-sub {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .ia-header-icone {
+    width: 34px;
+    height: 34px;
+  }
+
+  .btn-consultor-ia {
+    width: 100%;
+    padding: 13px 16px;
+    font-size: 13.5px;
   }
 }

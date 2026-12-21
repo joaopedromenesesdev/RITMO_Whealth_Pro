@@ -409,3 +409,108 @@
       visibility: hidden;
       transition: visibility 0s 2.5s, opacity 2.5s ease-out, transform 2.5s ease-out, filter 2.5s ease-out;
     }
+
+    /* ── Responsividade Tablet e Celular ── */
+    @media (max-width: 768px) {
+      body {
+        min-height: 100dvh;
+        padding: 24px 16px;
+        box-sizing: border-box;
+        background-attachment: scroll;
+      }
+
+      .landing-card {
+        padding: 36px 26px;
+        border-radius: 22px;
+        box-sizing: border-box;
+      }
+
+      .btn-skip-intro {
+        top: 16px;
+        right: 16px;
+        padding: 8px 14px;
+        font-size: 12px;
+      }
+
+      .intro-content {
+        padding: 0 20px;
+        max-width: 100%;
+        box-sizing: border-box;
+      }
+
+      .intro-logo {
+        font-size: 36px;
+      }
+
+      .intro-text,
+      .intro-text2 {
+        font-size: 22px;
+        letter-spacing: 2.5px;
+      }
+
+      .intro-subtext {
+        font-size: 11px;
+        letter-spacing: 4px;
+      }
+
+      .intro-line {
+        max-width: 78vw;
+      }
+
+      .field input {
+        font-size: 16px;
+      }
+    }
+
+    @media (max-width: 480px) {
+      body {
+        padding: 16px 12px;
+      }
+
+      .landing-card {
+        padding: 26px 18px;
+        border-radius: 18px;
+      }
+
+      .landing-logo {
+        font-size: 22px;
+      }
+
+      .landing-subtitle {
+        font-size: 11.5px;
+        margin-bottom: 24px;
+      }
+
+      .landing-divider {
+        margin-bottom: 22px;
+      }
+
+      .landing-title {
+        font-size: 22px;
+      }
+
+      .landing-desc {
+        font-size: 13px;
+        margin-bottom: 22px;
+      }
+
+      .btn-iniciar {
+        padding: 14px;
+        min-height: 46px;
+      }
+
+      .intro-logo {
+        font-size: 26px;
+      }
+
+      .intro-text,
+      .intro-text2 {
+        font-size: 17px;
+        letter-spacing: 1.5px;
+      }
+
+      .intro-subtext {
+        font-size: 10px;
+        letter-spacing: 2.5px;
+      }
+    }

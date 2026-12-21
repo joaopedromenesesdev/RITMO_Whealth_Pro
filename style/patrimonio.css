@@ -979,3 +979,68 @@
   border-color: #0a1b37 !important;
   font-weight: 600;
 }
+
+/* =========================================================
+   OTIMIZAÇÃO RESPONSIVA — TABLET & CELULAR (PATRIMÔNIO)
+   ========================================================= */
+@media (max-width: 1100px) {
+  .container_inputs {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 22px;
+    margin: 24px 0 36px 0;
+  }
+
+  .bloco {
+    padding: 26px 22px;
+  }
+
+  .graficos .card {
+    min-width: 280px;
+  }
+}
+
+@media (max-width: 768px) {
+  .container_inputs {
+    grid-template-columns: 1fr;
+    padding: 0;
+    gap: 16px;
+  }
+
+  .graficos {
+    padding: 0;
+    margin: 24px auto;
+  }
+
+  .botoes-preset-situs {
+    flex-wrap: wrap;
+  }
+
+  .empresas-resumo-card {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .empresa-card-footer {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+}
+
+@media (max-width: 480px) {
+  .empresa-inputs-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .empresa-card-header {
+    flex-wrap: wrap;
+  }
+
+  .tab-btn-patrimonio {
+    min-width: 118px;
+    font-size: 12px;
+  }
+
+  .btn-preset-situs {
+    flex: 1 1 calc(50% - 6px);
+  }
+}

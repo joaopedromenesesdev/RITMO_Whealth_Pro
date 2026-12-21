@@ -2866,6 +2866,78 @@ async function abrirPreview(modo = "on") {
   // Renderiza as caixas de observações no clone do preview
   renderizarNotasRelatorio(clone);
   preencherDadosAssessorRelatorio(clone);
+
+  // Ajusta escala visual do preview A4 para celular e tablet (sem afetar PDF)
+  if (typeof window !== "undefined" && typeof window.removeEventListener === "function" && typeof window.addEventListener === "function") {
+    window.removeEventListener("resize", ajustarEscalaPreviewRelatorio);
+    window.addEventListener("resize", ajustarEscalaPreviewRelatorio);
+  }
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(() => ajustarEscalaPreviewRelatorio());
+  } else {
+    ajustarEscalaPreviewRelatorio();
+  }
+}
+
+function calcularEscalaPreviewRelatorio(larguraDisponivel, larguraPaginaPx = 794) {
+  const disp = Number(larguraDisponivel) || 0;
+  const base = Number(larguraPaginaPx) || 794;
+  if (disp <= 0 || base <= 0 || disp >= base) return 1;
+  return Math.max(0.35, Math.min(1, Number((disp / base).toFixed(4))));
+}
+
+function resetarEscalaPreviewRelatorio(clone) {
+  if (!clone || !clone.style) return;
+  clone.style.transform = "";
+  clone.style.transformOrigin = "";
+  clone.style.marginBottom = "";
+  clone.style.width = "100%";
+  clone.style.flexShrink = "";
+  if (typeof clone.removeAttribute === "function") {
+    clone.removeAttribute("data-preview-scale");
+  }
+}
+
+function ajustarEscalaPreviewRelatorio() {
+  const modal = document.getElementById("modal-preview");
+  const modalBody = document.getElementById("modal-preview-body");
+  const clone = document.getElementById("area-relatorio-clone");
+  if (!modal || !modalBody || !clone || modal.style.display === "none") return;
+
+  if (document.body && document.body.classList && typeof document.body.classList.contains === "function" && document.body.classList.contains("pdf-exporting")) {
+    resetarEscalaPreviewRelatorio(clone);
+    return;
+  }
+
+  const estiloBody = typeof window !== "undefined" && typeof window.getComputedStyle === "function"
+    ? window.getComputedStyle(modalBody)
+    : { paddingLeft: "0", paddingRight: "0" };
+  const padHorizontal = (parseFloat(estiloBody.paddingLeft) || 0) + (parseFloat(estiloBody.paddingRight) || 0);
+  const clientWidth = Number(modalBody.clientWidth) || 0;
+  if (clientWidth <= 0) return;
+
+  const larguraDisponivel = Math.max(240, clientWidth - padHorizontal - 8);
+  const primeiraPagina = typeof clone.querySelector === "function" ? clone.querySelector(".pagina") : null;
+  const larguraBase = Math.max(794, primeiraPagina && primeiraPagina.offsetWidth ? Math.ceil(primeiraPagina.offsetWidth) : 794);
+  const escala = calcularEscalaPreviewRelatorio(larguraDisponivel, larguraBase);
+
+  if (escala >= 0.995) {
+    resetarEscalaPreviewRelatorio(clone);
+    return;
+  }
+
+  clone.style.width = `${larguraBase}px`;
+  clone.style.flexShrink = "0";
+  clone.style.transformOrigin = "top center";
+  clone.style.transform = `scale(${escala})`;
+  if (typeof clone.setAttribute === "function") {
+    clone.setAttribute("data-preview-scale", String(escala));
+  }
+
+  const alturaNatural = clone.scrollHeight || 0;
+  clone.style.marginBottom = alturaNatural > 0
+    ? `-${Math.round(alturaNatural * (1 - escala))}px`
+    : "";
 }
 
 // ==========================================
@@ -3116,6 +3188,9 @@ function recalculaGraficosEspeciaisPDF(total, regime, scope = document) {
 }
 
 function fecharPreview() {
+  if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+    window.removeEventListener("resize", ajustarEscalaPreviewRelatorio);
+  }
   const modal = document.getElementById("modal-preview");
   if (modal) modal.style.display = "none";
   const reportArea = document.getElementById("area-relatorio");
@@ -3146,6 +3221,7 @@ async function gerarPDF() {
 
   try {
     document.body.classList.add("pdf-exporting");
+    resetarEscalaPreviewRelatorio(clone);
 
     // CORREÇÃO: Converte textareas em divs para o html2canvas capturar o texto completo
     const textareas = clone.querySelectorAll("textarea");
@@ -3246,6 +3322,7 @@ async function gerarPDF() {
     alert("Ocorreu um erro técnico. Por favor, tente usar o navegador Google Chrome ou Microsoft Edge.");
   } finally {
     document.body.classList.remove("pdf-exporting");
+    ajustarEscalaPreviewRelatorio();
     btn.innerText = textoOriginal;
     btn.disabled = false;
   }
