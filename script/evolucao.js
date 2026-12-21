@@ -552,25 +552,12 @@ function renderizarGraficoFullscreen() {
   graficoFullscreen = new Chart(ctxFs, config);
 }
 
-async function abrirGraficoFullscreen() {
+function abrirGraficoFullscreen() {
   const modalFs = document.getElementById("modal_grafico_evolucao_fullscreen");
   if (!modalFs) return;
   modalFs.hidden = false;
   modalFs.classList.add("is-open");
   document.body.style.overflow = "hidden";
-
-  // Tenta rotação nativa horizontal; se bloqueado (iOS / Custom Tab / rotação travada), o CSS 90° já garante modo horizontal
-  try {
-    if (typeof modalFs.requestFullscreen === "function" && !document.fullscreenElement) {
-      await modalFs.requestFullscreen();
-    }
-    if (screen.orientation && typeof screen.orientation.lock === "function") {
-      await screen.orientation.lock("landscape");
-    }
-  } catch (e) {
-    // Fallback silencioso para rotação CSS 90°
-  }
-
   requestAnimationFrame(() => renderizarGraficoFullscreen());
 }
 
@@ -584,14 +571,6 @@ function fecharGraficoFullscreen() {
     graficoFullscreen.destroy();
     graficoFullscreen = null;
   }
-  try {
-    if (screen.orientation && typeof screen.orientation.unlock === "function") {
-      screen.orientation.unlock();
-    }
-    if (document.fullscreenElement && typeof document.exitFullscreen === "function") {
-      document.exitFullscreen().catch(() => {});
-    }
-  } catch (e) { }
   document.body.style.overflow = "";
 }
 
