@@ -4253,13 +4253,15 @@
         "Responsivo[Preview A4 Escala]: mantém 1 no desktop, reduz proporcionalmente no tablet/celular e respeita piso 0.35"
       );
 
-      // 2. Proteção da exportação PDF e limpeza do listener resize
+      // 2. Proteção da exportação PDF, ID real modal-body-pdf e limpeza do listener resize
       assert(
         tribJs62.includes("window.removeEventListener(\"resize\", ajustarEscalaPreviewRelatorio)") &&
         tribJs62.includes("window.addEventListener(\"resize\", ajustarEscalaPreviewRelatorio)") &&
         tribJs62.includes("resetarEscalaPreviewRelatorio(clone);") &&
-        tribJs62.includes("document.body.classList.contains(\"pdf-exporting\")"),
-        "Responsivo[PDF Safe]: reseta escala durante pdf-exporting, restaura no finally e limpa listener resize ao fechar preview"
+        tribJs62.includes("document.body.classList.contains(\"pdf-exporting\")") &&
+        tribJs62.includes("getElementById(\"modal-body-pdf\")") &&
+        !tribJs62.includes("modal-preview-body"),
+        "Responsivo[PDF Safe]: usa ID real modal-body-pdf, reseta escala durante pdf-exporting, restaura no finally e limpa listener resize ao fechar preview"
       );
 
       // 3. Regras CSS críticas em todas as telas (zero colisão flutuante, Nova Simulação, Tablet Patrimônio, Tributário/Zeno)
