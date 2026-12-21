@@ -4292,9 +4292,11 @@
         styleCss62.includes(".master-usability-header-actions") &&
         styleCss62.includes("order: -1;") &&
         styleCss62.includes(".master-usability-modal") &&
+        styleCss62.includes("#master_tbody_relatorios td:not(.master-empty-cell):nth-child(2)::before") &&
+        styleCss62.includes(".master-table thead {") &&
         !styleCss62.includes("flex-direction: column;\n     padding: 12px 16px;") &&
         loginCss62.includes("min-height: 100dvh;"),
-        "Responsivo[CSS Multi-Viewport]: regras mobile e tablet presentes em todas as telas, navbar 2-linhas, popup Master rolável e sem colisão de botões flutuantes"
+        "Responsivo[CSS Multi-Viewport]: regras mobile e tablet presentes em todas as telas, navbar 2-linhas, popup Master com cards sem scroll horizontal e sem colisão de botões flutuantes"
       );
     }
 

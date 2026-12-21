@@ -4015,6 +4015,166 @@ html {
     font-size: 12px;
   }
 
+  /* Transformação das tabelas Master em Cards Mobile (Zero Scroll Horizontal) */
+  .master-table-container {
+    border: none;
+    border-radius: 0;
+    overflow-x: visible;
+    background: transparent;
+  }
+
+  .master-table,
+  .master-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .master-table thead {
+    display: none;
+  }
+
+  .master-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 12px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+  }
+
+  .master-table tbody tr:last-child {
+    margin-bottom: 0;
+  }
+
+  .master-table tbody tr:hover {
+    background: #ffffff;
+  }
+
+  .master-table tbody td:not(.master-empty-cell) {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start !important;
+    text-align: left !important;
+    padding: 0 !important;
+    border: none !important;
+    min-width: 0;
+    gap: 3px;
+    white-space: normal;
+  }
+
+  .master-table tbody td.master-empty-cell {
+    grid-column: 1 / -1;
+    display: block;
+    text-align: center !important;
+    padding: 20px 12px !important;
+    border: none !important;
+  }
+
+  .master-table tbody td:not(.master-empty-cell):first-child {
+    grid-column: 1 / -1;
+    padding-bottom: 8px !important;
+    border-bottom: 1px solid #f1f5f9 !important;
+  }
+
+  .master-table tbody td:not(.master-empty-cell):last-child {
+    grid-column: 1 / -1;
+    padding-top: 8px !important;
+    border-top: 1px solid #f1f5f9 !important;
+  }
+
+  .master-table tbody td:not(.master-empty-cell):not(:first-child):not(:last-child)::before {
+    font-size: 9.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: #64748b;
+    line-height: 1.2;
+  }
+
+  /* Rótulos Aba 1: Usuários */
+  #master_tbody_usuarios td:not(.master-empty-cell):nth-child(2)::before { content: "Perfil"; }
+  #master_tbody_usuarios td:not(.master-empty-cell):nth-child(3)::before { content: "Último Acesso"; }
+  #master_tbody_usuarios td:not(.master-empty-cell):nth-child(4)::before { content: "Relatórios"; }
+  #master_tbody_usuarios td:not(.master-empty-cell):nth-child(5)::before { content: "Vendas"; }
+  #master_tbody_usuarios td:not(.master-empty-cell):nth-child(6) { grid-column: 1 / -1; }
+  #master_tbody_usuarios td:not(.master-empty-cell):nth-child(6)::before { content: "Patrimônio Mapeado"; }
+
+  /* Rótulos Aba 2: Relatórios */
+  #master_tbody_relatorios td:not(.master-empty-cell):nth-child(2)::before { content: "Assessor"; }
+  #master_tbody_relatorios td:not(.master-empty-cell):nth-child(3)::before { content: "Data"; }
+  #master_tbody_relatorios td:not(.master-empty-cell):nth-child(4)::before { content: "Patrimônio"; }
+  #master_tbody_relatorios td:not(.master-empty-cell):nth-child(5)::before { content: "Prejuízo"; }
+
+  /* Rótulos Aba 3: Vendas */
+  #master_tbody_vendas td:not(.master-empty-cell):nth-child(2)::before { content: "Produto / Serviço"; }
+  #master_tbody_vendas td:not(.master-empty-cell):nth-child(3)::before { content: "Assessor"; }
+  #master_tbody_vendas td:not(.master-empty-cell):nth-child(4)::before { content: "Data da Venda"; }
+  #master_tbody_vendas td:not(.master-empty-cell):nth-child(5)::before { content: "Valor"; }
+  #master_tbody_vendas td:not(.master-empty-cell):nth-child(6) { grid-column: 1 / -1; }
+  #master_tbody_vendas td:not(.master-empty-cell):nth-child(6)::before { content: "Comissão"; }
+
+  .master-user-cell {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .master-user-meta {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  .master-user-meta strong,
+  .master-user-meta span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .master-client-cell-wrap {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .master-report-actions {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+
+  .master-table tbody td:last-child .master-btn-table-action {
+    flex: 1 1 auto;
+    justify-content: center;
+    text-align: center;
+    min-height: 36px;
+  }
+
+  .master-table tbody td:last-child > .master-btn-table-action {
+    width: 100%;
+  }
+
+  .master-sales-actions-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .master-sales-actions-right {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .master-btn-new-sale {
+    width: 100%;
+    justify-content: center;
+  }
+
   .pace-lista-vendas-modal,
   .modal-ativos-card {
     width: 95vw !important;
