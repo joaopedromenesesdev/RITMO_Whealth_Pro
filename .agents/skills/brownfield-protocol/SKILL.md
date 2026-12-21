@@ -30,6 +30,6 @@ Em vez de aplicar regras genéricas, combine este protocolo com as skills compat
 
 ## Exit Gates Obrigatórios
 
-- **Gate Fase 5 (Plano ➔ Implementação):** parar e aguardar aprovação explícita do usuário antes de editar arquivos sempre que a tarefa envolver SQL/migrations, Auth, regras de segurança ou tocar em mais de 2 arquivos.
+- **Gate Fase 5 (Plano ➔ Implementação):** parar e aguardar aprovação explícita do usuário antes de editar arquivos sempre que a tarefa envolver SQL/migrations, Auth, regras de segurança ou tocar em mais de 2 arquivos *(em execuções do comando `/bugsolution`, o limite sem aprovação prévia é de até 3 arquivos, mantendo pausa obrigatória acima de 3 arquivos ou em qualquer alteração de SQL/migrations, Auth, RLS ou regras de segurança)*.
 - **Gate Fase 7 (QA Regression):** bloquear avanço para a Fase 8 se `node tests/tributario_engine.test.js` falhar.
 - **Gate Fase 8 (Security & Browser Audit):** uso obrigatório de `chrome-devtools` (F12) em alterações de `.html`, `.css` ou `.js` de interface, exigindo zero erros de console e ausência de respostas inesperadas `401`/`403`/`500`.

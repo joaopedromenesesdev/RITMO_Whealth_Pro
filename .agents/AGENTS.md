@@ -36,6 +36,7 @@ Para manter o contexto enxuto (*progressive disclosure*), o agente NÃO deve car
 | Tipo de Tarefa / Domínio | Fases Onde Atuar | Skills Combinadas ao Protocolo |
 | :--- | :--- | :--- |
 | **Bugs, falhas em testes ou comportamento inesperado** | Fases 1, 2, 6, 7 | `systematic-debugging` (investigar causa raiz antes de corrigir) |
+| **Triagem e resolução rápida de bugs via print/celular (`/bugsolution`)** | Fases 1–9 | `bugsolution` + `systematic-debugging` + `client-security-gate` + `chrome-devtools` |
 | **Código JS/HTML/CSS (lógica, refatoração, UI)** | Fase 6 | `clean-code` (nomes claros, funções curtas, sem duplicação) |
 | **Testes unitários e regressão JS** | Fases 6, 7 | `javascript-testing-patterns` + execução de `node tests/tributario_engine.test.js` |
 | **Banco, SQL, Migrations, RLS, Auth ou Edge Functions** | Fases 3, 4, 6, 8 | `supabase` + `supabase-postgres-best-practices` + `database-security` (modo defensivo/leitura; confirmar antes de qualquer comando ativo) |
@@ -50,6 +51,6 @@ Para manter o contexto enxuto (*progressive disclosure*), o agente NÃO deve car
 
 Nenhuma fase subsequente pode iniciar sem cumprir o critério do gate correspondente:
 
-1. **Gate Fase 5 (Plano ➔ Implementação):** Parar obrigatoriamente e aguardar **aprovação explícita do usuário** antes de editar qualquer arquivo sempre que a tarefa envolver SQL/migrations, Auth, regras de segurança ou modificar **mais de 2 arquivos**.
+1. **Gate Fase 5 (Plano ➔ Implementação):** Parar obrigatoriamente e aguardar **aprovação explícita do usuário** antes de editar qualquer arquivo sempre que a tarefa envolver SQL/migrations, Auth, regras de segurança ou modificar **mais de 2 arquivos** *(em execuções do comando `/bugsolution`, o limite sem aprovação prévia é de **até 3 arquivos**, mantendo pausa obrigatória acima de 3 arquivos ou em qualquer alteração de SQL/migrations, Auth, RLS ou regras de segurança)*.
 2. **Gate Fase 7 (QA Regression):** É **proibido avançar para a Fase 8** se `node tests/tributario_engine.test.js` apresentar qualquer falha (inclusive validação sintática `vm.Script` ou Secret Scanner).
 3. **Gate Fase 8 (Security & Browser Audit):** Sempre que houver alteração em `.html`, `.css` ou `.js` de interface, é **obrigatório** inspecionar via `chrome-devtools` (F12), exigindo **zero erros no Console** e **ausência de falhas inesperadas de rede (`401`/`403`/`500`)** antes de seguir para a Fase 9.
