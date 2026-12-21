@@ -4277,6 +4277,7 @@
         dashCss62.includes("right: auto;") &&
         novaCss62.includes("@media (max-width: 768px)") &&
         novaCss62.includes("@media (max-width: 480px)") &&
+        novaCss62.includes("max-width: 332px;") &&
         novaCss62.includes("max-width: 78vw") &&
         patCss62.includes("@media (max-width: 1100px)") &&
         patCss62.includes("flex-wrap: wrap;") &&
