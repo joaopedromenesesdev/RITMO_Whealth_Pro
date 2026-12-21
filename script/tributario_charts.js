@@ -277,50 +277,76 @@
         .map(c => `${c.sigla}: R$ ${Number(c.valor).toLocaleString('pt-BR', { maximumFractionDigits: 0 })}`)
         .join(' | ');
 
+      const ehPdfExporting = Boolean(
+        typeof document !== 'undefined' &&
+        document.body &&
+        document.body.classList &&
+        typeof document.body.classList.contains === 'function' &&
+        document.body.classList.contains('pdf-exporting')
+      );
+      const ehMobile = typeof window !== 'undefined' && Number(window.innerWidth) <= 768 && !ehPdfExporting;
+      const formatarAbreviadoBRL = (valor) => {
+        const num = Number(valor) || 0;
+        if (num >= 1000000) return 'R$ ' + (num / 1000000).toFixed(2).replace('.', ',') + 'M';
+        if (num >= 1000) return 'R$ ' + Math.round(num / 1000) + 'k';
+        return 'R$ ' + Math.round(num);
+      };
+      const labelProjecaoMobile = anosProjecao > 0 ? `Em ${anosProjecao} anos` : 'Futuro';
+
       const ctx = canvas.getContext('2d');
       this.instancias[canvasId] = new Chart(ctx, {
         type: 'bar',
         data: {
-          labels: ['Cenário Atual', labelProjecao],
+          labels: ['Cenário Atual', ehMobile ? labelProjecaoMobile : labelProjecao],
           datasets: [
             {
               label: `Liquidez Disponível (${siglaComposicao})`,
               data: [liquidezAtual, liquidezProjetada],
               backgroundColor: '#0a1b37',
               borderRadius: 6,
-              barPercentage: 0.6,
-              categoryPercentage: 0.7
+              barPercentage: ehMobile ? 0.82 : 0.6,
+              categoryPercentage: ehMobile ? 0.78 : 0.7
             },
             {
               label: 'Custo de Inventário à Vista (Prejuízo)',
               data: [prejuizoAtual, prejuizoProjetado],
               backgroundColor: '#dc2626',
               borderRadius: 6,
-              barPercentage: 0.6,
-              categoryPercentage: 0.7
+              barPercentage: ehMobile ? 0.82 : 0.6,
+              categoryPercentage: ehMobile ? 0.78 : 0.7
             }
           ]
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
+          layout: ehMobile ? { padding: { top: 26, right: 6, left: 0, bottom: 0 } } : {},
           scales: {
             y: {
               beginAtZero: true,
               grid: { color: 'rgba(0, 0, 0, 0.05)' },
               ticks: {
+                maxTicksLimit: ehMobile ? 5 : undefined,
                 callback: (val) => {
                   const num = Number(val) || 0;
+                  if (ehMobile) {
+                    if (num >= 1000000) return (num / 1000000).toFixed(1).replace('.', ',') + 'M';
+                    if (num >= 1000) return Math.round(num / 1000) + 'k';
+                    return '0';
+                  }
                   if (num >= 1000000) return 'R$ ' + (num / 1000000).toFixed(1).replace('.', ',') + 'M';
                   if (num >= 1000) return 'R$ ' + (num / 1000).toFixed(0) + 'k';
                   return 'R$ ' + num;
                 },
-                font: { size: 11, family: 'Outfit' }
+                font: { size: ehMobile ? 10.5 : 11, family: 'Outfit' }
               }
             },
             x: {
               grid: { display: false },
               ticks: {
+                maxRotation: ehMobile ? 0 : undefined,
+                minRotation: ehMobile ? 0 : undefined,
+                autoSkip: false,
                 font: { size: 12, weight: '700', family: 'Outfit' },
                 color: '#0a1b37'
               }
@@ -358,25 +384,40 @@
                 }
               }
             },
-            datalabels: {
-              color: '#ffffff',
-              anchor: 'center',
-              align: 'center',
-              textAlign: 'center',
-              font: { family: 'Outfit', weight: '700', size: 11 },
-              formatter: (val, ctx) => {
-                const num = Number(val) || 0;
-                if (num <= 0) return '';
-                const valorTxt = 'R$ ' + num.toLocaleString('pt-BR', { maximumFractionDigits: 0 });
-                const maiorValor = Math.max(liquidezAtual, liquidezProjetada, prejuizoAtual, prejuizoProjetado, 1);
-                const barraPequena = (num / maiorValor) < 0.18;
-                if (ctx.datasetIndex !== 0 || barraPequena) return valorTxt;
-                const subtitulo = ctx.dataIndex === 0
-                  ? siglaComposicao
-                  : (anosProjecao > 0 ? `Projeção ${anosProjecao} anos` : 'Projetada');
-                return [valorTxt, subtitulo];
+            datalabels: ehMobile
+              ? {
+                color: (ctx) => ctx.datasetIndex === 0 ? '#0a1b37' : '#dc2626',
+                anchor: 'end',
+                align: 'top',
+                offset: 4,
+                clamp: false,
+                textAlign: 'center',
+                font: { family: 'Outfit', weight: '800', size: 11.5 },
+                formatter: (val) => {
+                  const num = Number(val) || 0;
+                  if (num <= 0) return '';
+                  return formatarAbreviadoBRL(num);
+                }
               }
-            }
+              : {
+                color: '#ffffff',
+                anchor: 'center',
+                align: 'center',
+                textAlign: 'center',
+                font: { family: 'Outfit', weight: '700', size: 11 },
+                formatter: (val, ctx) => {
+                  const num = Number(val) || 0;
+                  if (num <= 0) return '';
+                  const valorTxt = 'R$ ' + num.toLocaleString('pt-BR', { maximumFractionDigits: 0 });
+                  const maiorValor = Math.max(liquidezAtual, liquidezProjetada, prejuizoAtual, prejuizoProjetado, 1);
+                  const barraPequena = (num / maiorValor) < 0.18;
+                  if (ctx.datasetIndex !== 0 || barraPequena) return valorTxt;
+                  const subtitulo = ctx.dataIndex === 0
+                    ? siglaComposicao
+                    : (anosProjecao > 0 ? `Projeção ${anosProjecao} anos` : 'Projetada');
+                  return [valorTxt, subtitulo];
+                }
+              }
           }
         }
       });
