@@ -16,6 +16,11 @@ const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "
 const PARECER_HMAC_SECRET = Deno.env.get("PARECER_HMAC_SECRET") || "";
 const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY") || "";
 const GROQ_API_KEY = Deno.env.get("GROQ_API_KEY") || "";
+const GROQ_MODEL = Deno.env.get("GROQ_MODEL") || "openai/gpt-oss-120b";
+const GROQ_FALLBACK_MODELS = [
+  "openai/gpt-oss-20b",
+  "llama-3.1-8b-instant"
+];
 const GEMINI_TEXT_MODEL = Deno.env.get("GEMINI_TEXT_MODEL") || "gemini-3.8-flash";
 const GEMINI_TEXT_FALLBACK_MODELS = [
   "gemini-3.6-flash",
@@ -675,6 +680,98 @@ async function fetchComTimeout(url: string, init: RequestInit, timeoutMs: number
   }
 }
 
+class ErroProvedorIA extends Error {
+  httpStatus: number;
+  codigo: string;
+  retryAfterSec: number;
+
+  constructor(mensagem: string, httpStatus: number, codigo: string, retryAfterSec = 3) {
+    super(mensagem);
+    this.name = "ErroProvedorIA";
+    this.httpStatus = httpStatus;
+    this.codigo = codigo;
+    this.retryAfterSec = retryAfterSec;
+  }
+}
+
+function esperarMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
+}
+
+function calcularDelayBackoffMs(
+  tentativa: number,
+  baseMs = 450,
+  maxMs = 2400,
+  rng: () => number = Math.random
+): number {
+  const expoente = Math.max(0, Math.min(6, Number(tentativa) || 0));
+  const bruto = baseMs * Math.pow(2, expoente);
+  const fatorJitter = 0.75 + Math.min(1, Math.max(0, rng())) * 0.5;
+  return Math.min(maxMs, Math.max(50, Math.round(bruto * fatorJitter)));
+}
+
+function ehStatusTransitorio(status: number): boolean {
+  return status === 429 || status === 503 || status === 504;
+}
+
+function classificarFalhaProvedor(tentativas: Array<{ modelo: string; status: number }>): {
+  httpStatus: number;
+  codigo: string;
+  retryAfterSec: number;
+  mensagem: string;
+} {
+  const lista = Array.isArray(tentativas) ? tentativas : [];
+  let qtd429 = 0;
+  let qtd503 = 0;
+  let qtd504 = 0;
+  let ultimoStatus = 503;
+
+  for (const item of lista) {
+    const st = Number(item && item.status) || 0;
+    if (st > 0) ultimoStatus = st;
+    if (st === 429) qtd429 += 1;
+    else if (st === 503) qtd503 += 1;
+    else if (st === 504) qtd504 += 1;
+  }
+
+  if (qtd429 > 0 && qtd429 >= qtd503) {
+    return {
+      httpStatus: 429,
+      codigo: "RATE_LIMIT",
+      retryAfterSec: 15,
+      mensagem:
+        "Limite de requisições da API de IA temporariamente atingido (HTTP 429). Aguarde alguns segundos e tente novamente."
+    };
+  }
+
+  if (qtd503 > 0) {
+    return {
+      httpStatus: 503,
+      codigo: "OVERLOADED",
+      retryAfterSec: 3,
+      mensagem:
+        "Servidores de IA temporariamente sobrecarregados (HTTP 503). Tente novamente em alguns segundos."
+    };
+  }
+
+  if (qtd504 > 0) {
+    return {
+      httpStatus: 504,
+      codigo: "TIMEOUT",
+      retryAfterSec: 3,
+      mensagem:
+        "Tempo limite excedido ao consultar os servidores de IA (HTTP 504). Tente novamente em alguns segundos."
+    };
+  }
+
+  return {
+    httpStatus: ultimoStatus >= 400 && ultimoStatus <= 599 ? ultimoStatus : 503,
+    codigo: "PROVIDER_ERROR",
+    retryAfterSec: 3,
+    mensagem: `Serviço de IA temporariamente indisponível (HTTP ${ultimoStatus}). Tente novamente em alguns segundos.`
+  };
+}
+
 function montarSystemInstruction(orcamento: { minPalavras: number; maxPalavras: number }): string {
   return [
     "Você é o Zeno, especialista sênior de inteligência patrimonial e sucessória da Ritmo Wealth Pro (Pace Capital).",
@@ -772,42 +869,207 @@ async function gerarDiscursoGroqFallback(
   userPrompt: string,
   instrucaoJson = 'Retorne EXCLUSIVAMENTE um JSON válido com as chaves obrigatórias: "titulo" (string), "fala_texto" (string), "resumo_pontos" (array de 3 a 5 strings) e "proximo_passo" (string).'
 ): Promise<string | null> {
-  if (!GROQ_API_KEY) return null;
-  try {
-    const resp = await fetchComTimeout(
-      "https://api.groq.com/openai/v1/chat/completions",
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${GROQ_API_KEY}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          model: "llama-3.3-70b-versatile",
-          temperature: 0.45,
-          response_format: { type: "json_object" },
-          messages: [
-            {
-              role: "system",
-              content: systemInstruction + "\n\n" + instrucaoJson
-            },
-            { role: "user", content: userPrompt }
-          ]
-        })
-      },
-      16000
-    );
-    if (!resp.ok) {
-      const errTxt = await resp.text().catch(() => "");
-      console.warn(`[parecer-ia] Groq fallback HTTP ${resp.status}:`, errTxt.slice(0, 250));
-      return null;
-    }
-    const data = await resp.json();
-    return data?.choices?.[0]?.message?.content?.trim() || null;
-  } catch (err) {
-    console.warn("[parecer-ia] Timeout/erro Groq fallback:", err);
+  if (!GROQ_API_KEY) {
+    console.warn("[parecer-ia] GROQ_API_KEY ausente; fallback multi-provedor desativado.");
     return null;
   }
+
+  const modelosGroq = Array.from(new Set([GROQ_MODEL, ...GROQ_FALLBACK_MODELS]));
+  for (const modeloGroq of modelosGroq) {
+    try {
+      const payloadGroq: Record<string, unknown> = {
+        model: modeloGroq,
+        temperature: 0.45,
+        response_format: { type: "json_object" },
+        messages: [
+          {
+            role: "system",
+            content: systemInstruction + "\n\n" + instrucaoJson
+          },
+          { role: "user", content: userPrompt }
+        ]
+      };
+      if (modeloGroq.startsWith("openai/gpt-oss-")) {
+        payloadGroq.reasoning_effort = "low";
+      }
+
+      const resp = await fetchComTimeout(
+        "https://api.groq.com/openai/v1/chat/completions",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${GROQ_API_KEY}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify(payloadGroq)
+        },
+        14000
+      );
+
+      if (resp.ok) {
+        const data = await resp.json();
+        const conteudo = data?.choices?.[0]?.message?.content?.trim();
+        if (conteudo) return conteudo;
+        console.warn(`[parecer-ia] Groq fallback (${modeloGroq}) retornou conteúdo vazio.`);
+        continue;
+      }
+
+      const errTxt = await resp.text().catch(() => "");
+      console.warn(`[parecer-ia] Groq fallback (${modeloGroq}) HTTP ${resp.status}:`, errTxt.slice(0, 250));
+      if (resp.status !== 404 && resp.status !== 429 && resp.status !== 503 && resp.status !== 400) {
+        return null;
+      }
+    } catch (err) {
+      console.warn(`[parecer-ia] Timeout/erro Groq fallback (${modeloGroq}):`, err);
+    }
+  }
+
+  return null;
+}
+
+async function executarCascataGeminiTexto(opcoes: {
+  acao: "texto" | "pergunta";
+  modelos: string[];
+  systemInstruction: string;
+  userPrompt: string;
+  schema: Record<string, unknown>;
+  temperature: number;
+  timeoutPorTentativaMs: number;
+  budgetTotalMs: number;
+  usarMinimalNoLite?: boolean;
+  instrucaoJsonGroq?: string;
+}): Promise<string> {
+  const {
+    acao,
+    modelos,
+    systemInstruction,
+    userPrompt,
+    schema,
+    temperature,
+    timeoutPorTentativaMs,
+    budgetTotalMs,
+    usarMinimalNoLite,
+    instrucaoJsonGroq
+  } = opcoes;
+
+  const tentativas: Array<{ modelo: string; status: number; duracaoMs: number }> = [];
+  const deadlineMs = Date.now() + budgetTotalMs;
+  const rotuloLog = acao === "pergunta" ? "Gemini Chat" : "Gemini Texto";
+  let rawText = "";
+  let erroNaoRecuperavel = false;
+
+  const tentarLista = async (listaModelos: string[], rodada: number) => {
+    for (let idx = 0; idx < listaModelos.length; idx++) {
+      const modeloAtual = listaModelos[idx];
+      const restante = deadlineMs - Date.now();
+      if (restante < 5000) break;
+
+      const inicioTentativa = Date.now();
+      try {
+        const genConfig: Record<string, unknown> = { temperature };
+        if (usarMinimalNoLite && modeloAtual === "gemini-3.5-flash-lite") {
+          genConfig.thinking_level = "minimal";
+        } else if (modeloAtual === "gemini-3.8-flash" || modeloAtual === "gemini-3.6-flash") {
+          genConfig.thinking_level = "low";
+        }
+
+        const resp = await fetchComTimeout(
+          "https://generativelanguage.googleapis.com/v1/interactions",
+          {
+            method: "POST",
+            headers: {
+              "x-goog-api-key": GEMINI_API_KEY,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              model: modeloAtual,
+              store: false,
+              system_instruction: systemInstruction,
+              input: userPrompt,
+              response_format: {
+                type: "text",
+                mime_type: "application/json",
+                schema
+              },
+              generation_config: genConfig
+            })
+          },
+          Math.min(timeoutPorTentativaMs, restante)
+        );
+
+        const duracaoMs = Date.now() - inicioTentativa;
+        if (resp.ok) {
+          const data = await resp.json();
+          const extraido = extrairTextoInteraction(data);
+          if (extraido) {
+            rawText = extraido;
+            return;
+          }
+          tentativas.push({ modelo: modeloAtual, status: 502, duracaoMs });
+        } else {
+          tentativas.push({ modelo: modeloAtual, status: resp.status, duracaoMs });
+          const errText = await resp.text().catch(() => "");
+          console.warn(`[parecer-ia] ${rotuloLog} (${modeloAtual}, r${rodada}) HTTP ${resp.status}:`, errText.slice(0, 260));
+          if (resp.status !== 429 && resp.status !== 503 && resp.status !== 404 && resp.status !== 400) {
+            erroNaoRecuperavel = true;
+            return;
+          }
+          if ((resp.status === 429 || resp.status === 503) && idx < listaModelos.length - 1) {
+            const folga = deadlineMs - Date.now();
+            if (folga > 7000) {
+              await esperarMs(calcularDelayBackoffMs(idx, 350, 1200));
+            }
+          }
+        }
+      } catch (err) {
+        const duracaoMs = Date.now() - inicioTentativa;
+        console.warn(`[parecer-ia] Timeout/erro ${rotuloLog} (${modeloAtual}, r${rodada}):`, err);
+        tentativas.push({ modelo: modeloAtual, status: 504, duracaoMs });
+      }
+    }
+  };
+
+  await tentarLista(modelos, 1);
+
+  // Rodada 2 curta com backoff exponencial caso toda a 1ª rodada tenha falhado por sobrecarga/cota transitória
+  if (
+    !rawText &&
+    !erroNaoRecuperavel &&
+    tentativas.length > 0 &&
+    tentativas.every((t) => ehStatusTransitorio(t.status)) &&
+    deadlineMs - Date.now() >= 12000
+  ) {
+    await esperarMs(calcularDelayBackoffMs(1, 700, 1800));
+    const modelosRetry = Array.from(new Set(["gemini-3.5-flash-lite", modelos[0]])).filter((m) =>
+      modelos.includes(m)
+    );
+    await tentarLista(modelosRetry, 2);
+  }
+
+  // Fallback multi-provedor (Groq) caso todos os modelos Gemini estejam indisponíveis
+  if (!rawText) {
+    const groqText = await gerarDiscursoGroqFallback(systemInstruction, userPrompt, instrucaoJsonGroq);
+    if (groqText) {
+      rawText = groqText;
+    }
+  }
+
+  if (!rawText) {
+    const falha = classificarFalhaProvedor(tentativas);
+    console.error(
+      "[parecer-ia] Cascata IA esgotada:",
+      JSON.stringify({
+        acao,
+        groqAtivo: Boolean(GROQ_API_KEY),
+        statusFinal: falha.httpStatus,
+        codigo: falha.codigo,
+        tentativas
+      })
+    );
+    throw new ErroProvedorIA(falha.mensagem, falha.httpStatus, falha.codigo, falha.retryAfterSec);
+  }
+
+  return rawText;
 }
 
 async function gerarDiscursoGemini(
@@ -862,72 +1124,17 @@ async function gerarDiscursoGemini(
   );
   const modelosTexto = Array.from(new Set([GEMINI_TEXT_MODEL, ...GEMINI_TEXT_FALLBACK_MODELS]));
 
-  let rawText = "";
-  let ultimoErroStatus = 500;
-
-  for (const modeloAtual of modelosTexto) {
-    try {
-      const genConfig: Record<string, unknown> = { temperature: 0.55 };
-      if (modeloAtual === "gemini-3.8-flash" || modeloAtual === "gemini-3.6-flash") {
-        genConfig.thinking_level = "low";
-      }
-
-      const resp = await fetchComTimeout(
-        "https://generativelanguage.googleapis.com/v1/interactions",
-        {
-          method: "POST",
-          headers: {
-            "x-goog-api-key": GEMINI_API_KEY,
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            model: modeloAtual,
-            store: false,
-            system_instruction: systemInstruction,
-            input: userPrompt,
-            response_format: {
-              type: "text",
-              mime_type: "application/json",
-              schema
-            },
-            generation_config: genConfig
-          })
-        },
-        18000
-      );
-
-      if (resp.ok) {
-        const data = await resp.json();
-        const extraido = extrairTextoInteraction(data);
-        if (extraido) {
-          rawText = extraido;
-          break;
-        }
-      } else {
-        ultimoErroStatus = resp.status;
-        const errText = await resp.text().catch(() => "");
-        console.warn(`[parecer-ia] Gemini Texto (${modeloAtual}) HTTP ${resp.status}:`, errText.slice(0, 260));
-        if (resp.status !== 429 && resp.status !== 503 && resp.status !== 404 && resp.status !== 400) {
-          break;
-        }
-      }
-    } catch (err) {
-      console.warn(`[parecer-ia] Timeout/erro Gemini Texto (${modeloAtual}):`, err);
-      ultimoErroStatus = 504;
-    }
-  }
-
-  // Fallback de alta disponibilidade (Groq) caso todos os modelos Gemini estejam em pico 503
-  if (!rawText) {
-    const groqText = await gerarDiscursoGroqFallback(systemInstruction, userPrompt);
-    if (groqText) {
-      rawText = groqText;
-    }
-  }
-
-  if (!rawText) {
-    throw new Error(`Servidores de IA temporariamente sobrecarregados (HTTP ${ultimoErroStatus}). Tente novamente em alguns segundos.`);
-  }
+  const rawText = await executarCascataGeminiTexto({
+    acao: "texto",
+    modelos: modelosTexto,
+    systemInstruction,
+    userPrompt,
+    schema,
+    temperature: 0.55,
+    timeoutPorTentativaMs: 18000,
+    budgetTotalMs: 38000,
+    usarMinimalNoLite: false
+  });
 
   let parsed: any;
   try {
@@ -1056,77 +1263,18 @@ async function gerarRespostaChatGemini(
   const userPrompt = montarPromptChatUsuario(simulacao, estrategiasIds, falaInicial, historico, pergunta);
   const modelosChat = Array.from(new Set([GEMINI_CHAT_MODEL, ...GEMINI_CHAT_FALLBACK_MODELS]));
 
-  let rawText = "";
-  let ultimoErroStatus = 500;
-
-  for (const modeloAtual of modelosChat) {
-    try {
-      const genConfig: Record<string, unknown> = { temperature: 0.45 };
-      if (modeloAtual === "gemini-3.5-flash-lite") {
-        genConfig.thinking_level = "minimal";
-      } else if (modeloAtual === "gemini-3.8-flash" || modeloAtual === "gemini-3.6-flash") {
-        genConfig.thinking_level = "low";
-      }
-
-      const resp = await fetchComTimeout(
-        "https://generativelanguage.googleapis.com/v1/interactions",
-        {
-          method: "POST",
-          headers: {
-            "x-goog-api-key": GEMINI_API_KEY,
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            model: modeloAtual,
-            store: false,
-            system_instruction: systemInstruction,
-            input: userPrompt,
-            response_format: {
-              type: "text",
-              mime_type: "application/json",
-              schema
-            },
-            generation_config: genConfig
-          })
-        },
-        12000
-      );
-
-      if (resp.ok) {
-        const data = await resp.json();
-        const extraido = extrairTextoInteraction(data);
-        if (extraido) {
-          rawText = extraido;
-          break;
-        }
-      } else {
-        ultimoErroStatus = resp.status;
-        const errText = await resp.text().catch(() => "");
-        console.warn(`[parecer-ia] Gemini Chat (${modeloAtual}) HTTP ${resp.status}:`, errText.slice(0, 260));
-        if (resp.status !== 429 && resp.status !== 503 && resp.status !== 404 && resp.status !== 400) {
-          break;
-        }
-      }
-    } catch (err) {
-      console.warn(`[parecer-ia] Timeout/erro Gemini Chat (${modeloAtual}):`, err);
-      ultimoErroStatus = 504;
-    }
-  }
-
-  if (!rawText) {
-    const groqText = await gerarDiscursoGroqFallback(
-      systemInstruction,
-      userPrompt,
-      'Retorne EXCLUSIVAMENTE um JSON válido com a chave obrigatória: "resposta_texto" (string).'
-    );
-    if (groqText) {
-      rawText = groqText;
-    }
-  }
-
-  if (!rawText) {
-    throw new Error(`Servidores de IA temporariamente sobrecarregados (HTTP ${ultimoErroStatus}). Tente novamente em instantes.`);
-  }
+  const rawText = await executarCascataGeminiTexto({
+    acao: "pergunta",
+    modelos: modelosChat,
+    systemInstruction,
+    userPrompt,
+    schema,
+    temperature: 0.45,
+    timeoutPorTentativaMs: 12000,
+    budgetTotalMs: 22000,
+    usarMinimalNoLite: true,
+    instrucaoJsonGroq: 'Retorne EXCLUSIVAMENTE um JSON válido com a chave obrigatória: "resposta_texto" (string).'
+  });
 
   let parsed: any;
   try {
@@ -1305,7 +1453,8 @@ async function sintetizarBlocoVozGemini(
       : [GEMINI_TTS_MODEL, GEMINI_TTS_FALLBACK_MODEL];
 
   const inicio = Date.now();
-  for (const modeloTts of modelosTts) {
+  for (let idx = 0; idx < modelosTts.length; idx++) {
+    const modeloTts = modelosTts[idx];
     const restante = timeoutMs - (Date.now() - inicio);
     if (restante < 4000) break;
 
@@ -1356,6 +1505,12 @@ async function sintetizarBlocoVozGemini(
         console.warn(`[parecer-ia] Gemini TTS (${modeloTts}) HTTP ${resp.status}:`, errText.slice(0, 300));
         if (resp.status !== 429 && resp.status !== 503 && resp.status !== 404) {
           return null;
+        }
+        if ((resp.status === 429 || resp.status === 503) && idx < modelosTts.length - 1) {
+          const folgaTts = timeoutMs - (Date.now() - inicio);
+          if (folgaTts > 5500) {
+            await esperarMs(calcularDelayBackoffMs(idx, 400, 1000));
+          }
         }
         continue;
       }
@@ -1664,6 +1819,17 @@ serve(async (req) => {
       corsHeaders
     );
   } catch (err: any) {
+    if (err instanceof ErroProvedorIA) {
+      return jsonResponse(
+        {
+          error: err.message,
+          codigo: err.codigo,
+          retry_after: err.retryAfterSec
+        },
+        err.httpStatus,
+        corsHeaders
+      );
+    }
     console.error("[parecer-ia] Erro interno:", err);
     return jsonResponse(
       { error: err?.message || "Erro interno ao gerar recomendação por IA." },

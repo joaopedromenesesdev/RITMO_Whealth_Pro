@@ -1323,19 +1323,72 @@
     if (tempoTotalEl) tempoTotalEl.textContent = formatarTempoAudio(duracao);
   }
 
-  async function extrairMensagemErroInvoke(error, fallback) {
-    if (!error) return fallback;
+  function ehErroTransitorioIA(erroInfo) {
+    if (!erroInfo || typeof erroInfo !== "object") return false;
+    const status = Number(erroInfo.status) || 0;
+    const codigo = String(erroInfo.codigo || "").toUpperCase();
+    const msg = String(erroInfo.mensagem || erroInfo.message || "").toLowerCase();
+
+    if (status === 400 || status === 401 || status === 403 || status === 429 || codigo === "RATE_LIMIT") {
+      return false;
+    }
+    if (status === 503 || status === 504 || codigo === "OVERLOADED" || codigo === "TIMEOUT") {
+      return true;
+    }
+    return (
+      msg.includes("http 503") ||
+      msg.includes("http 504") ||
+      msg.includes("temporariamente sobrecarregados") ||
+      msg.includes("não foi possível conectar ao servidor da ia")
+    );
+  }
+
+  async function extrairDetalhesErroInvoke(error, fallback) {
+    const detalhes = {
+      mensagem: fallback,
+      status: 0,
+      codigo: "",
+      retryAfter: 0
+    };
+    if (!error) return detalhes;
+
     try {
-      if (error.context && typeof error.context.json === "function") {
-        const errJson = await error.context.json();
-        if (errJson && errJson.error) return errJson.error;
+      if (error.context) {
+        if (typeof error.context.status === "number") {
+          detalhes.status = error.context.status;
+        }
+        if (typeof error.context.json === "function") {
+          const errJson = await error.context.json();
+          if (errJson && typeof errJson === "object") {
+            if (errJson.error) detalhes.mensagem = String(errJson.error);
+            if (errJson.codigo) detalhes.codigo = String(errJson.codigo);
+            if (Number.isFinite(Number(errJson.retry_after))) {
+              detalhes.retryAfter = Number(errJson.retry_after);
+            }
+            return detalhes;
+          }
+        }
       }
     } catch {}
+
     const msg = String(error.message || "");
     if (msg.includes("Failed to send a request")) {
-      return "Não foi possível conectar ao servidor da IA. Verifique sua conexão e tente novamente em instantes.";
+      detalhes.status = detalhes.status || 503;
+      detalhes.mensagem =
+        "Não foi possível conectar ao servidor da IA. Verifique sua conexão e tente novamente em instantes.";
+      return detalhes;
     }
-    return msg || fallback;
+    detalhes.mensagem = msg || fallback;
+    return detalhes;
+  }
+
+  async function extrairMensagemErroInvoke(error, fallback) {
+    const detalhes = await extrairDetalhesErroInvoke(error, fallback);
+    return detalhes.mensagem;
+  }
+
+  function aguardarMs(ms) {
+    return new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
   }
 
   async function solicitarParecerIA() {
@@ -1368,30 +1421,51 @@
       const niveisNormalizados = normalizarNiveisExplicacao(blocosCalibragem, estadoUi.niveisExplicacao);
       const objecoesValidas = validarSelecaoObjecoes(estadoUi.objecoesSelecionadas);
 
-      // Etapa 1: Geração do discurso consultivo e pontos-chave (JSON rápido)
-      const { data: discursoData, error: textoError } = await client.functions.invoke("parecer-ia", {
-        body: {
-          acao: "texto",
-          estrategias_escolhidas: validacao.selecionadas,
-          voz: vozSelecionada,
-          observacao_assessor: obsEl ? String(obsEl.value || "").trim().slice(0, 400) : "",
-          niveis_explicacao: niveisNormalizados,
-          objecoes_selecionadas: objecoesValidas,
-          objecao_personalizada: sanitizarObjecaoPersonalizada(objecaoPersEl ? objecaoPersEl.value : ""),
-          simulacao: contextoSimulacao
+      const payloadTexto = {
+        acao: "texto",
+        estrategias_escolhidas: validacao.selecionadas,
+        voz: vozSelecionada,
+        observacao_assessor: obsEl ? String(obsEl.value || "").trim().slice(0, 400) : "",
+        niveis_explicacao: niveisNormalizados,
+        objecoes_selecionadas: objecoesValidas,
+        objecao_personalizada: sanitizarObjecaoPersonalizada(objecaoPersEl ? objecaoPersEl.value : ""),
+        simulacao: contextoSimulacao
+      };
+
+      // Etapa 1: Geração do discurso consultivo e pontos-chave (com 1 retry automático em 503/504 transitório)
+      const maxTentativasTexto = 2;
+      let discursoData = null;
+
+      for (let tentativa = 1; tentativa <= maxTentativasTexto; tentativa++) {
+        const { data, error } = await client.functions.invoke("parecer-ia", { body: payloadTexto });
+        if (seqAtual !== estadoUi.geracaoSeq) return;
+
+        if (!error && data && data.fala_texto) {
+          discursoData = data;
+          break;
         }
-      });
 
-      if (textoError) {
-        const msgErro = await extrairMensagemErroInvoke(
-          textoError,
-          "Não foi possível gerar a recomendação com a IA."
-        );
-        throw new Error(msgErro);
-      }
+        const detalhesErro = error
+          ? await extrairDetalhesErroInvoke(error, "Não foi possível gerar a recomendação com a IA.")
+          : {
+              mensagem: (data && data.error) || "Resposta incompleta da IA. Tente novamente.",
+              status: 0,
+              codigo: "",
+              retryAfter: 0
+            };
 
-      if (!discursoData || !discursoData.fala_texto) {
-        throw new Error((discursoData && discursoData.error) || "Resposta incompleta da IA. Tente novamente.");
+        if (tentativa < maxTentativasTexto && ehErroTransitorioIA(detalhesErro)) {
+          const esperaMs = Math.min(3000, Math.max(1500, (detalhesErro.retryAfter || 2) * 1000));
+          definirEstadoCarregando(
+            true,
+            "Servidores de IA ocupados — reconectando automaticamente (tentativa 2/2)..."
+          );
+          await aguardarMs(esperaMs);
+          if (seqAtual !== estadoUi.geracaoSeq) return;
+          continue;
+        }
+
+        throw new Error(detalhesErro.mensagem);
       }
 
       if (seqAtual !== estadoUi.geracaoSeq) return;
@@ -1696,6 +1770,7 @@
     sanitizarPerguntaChat,
     gerarSugestoesPerguntasChat,
     montarPayloadPerguntaChat,
+    ehErroTransitorioIA,
     calcularFaixaDuracaoEstimada,
     coletarContextoSimulacao,
     formatarTempoAudio,

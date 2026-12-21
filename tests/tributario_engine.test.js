@@ -4103,6 +4103,126 @@
       );
     }
 
+    // ── TESTE 61: Resiliência da Cascata IA (Classificação 429 vs 503, Backoff com Jitter e Retry Cliente) ──
+    if (typeof require === "function") {
+      console.log("\nTeste 61: Resiliência da Cascata IA (Classificação 429 vs 503, Backoff com Jitter e Retry Cliente)");
+      const fs61 = require("fs");
+      const path61 = require("path");
+      const vm61 = require("vm");
+      const root61 = path61.resolve(__dirname, "..");
+
+      const tribIa61 = require("../script/tributario_ia.js");
+      const jsIa61 = fs61.readFileSync(path61.join(root61, "script/tributario_ia.js"), "utf8");
+      const edge61 = fs61.readFileSync(path61.join(root61, "supabase/functions/parecer-ia/index.ts"), "utf8");
+
+      // 1. Extração e execução das funções puras de resiliência do backend
+      const extrairFn61 = (src, nome) => {
+        const normalizado = src.replace(/\r\n/g, "\n");
+        const inicio = normalizado.indexOf(`\nfunction ${nome}(`);
+        if (inicio < 0) throw new Error(`Função ${nome} não encontrada em parecer-ia/index.ts`);
+        const fim = normalizado.indexOf("\n}\n", inicio);
+        if (fim < 0) throw new Error(`Fechamento da função ${nome} não encontrado`);
+        return normalizado.slice(inicio + 1, fim + 2);
+      };
+      const paraJs61 = (tsCode) => tsCode
+        .replace(/:\s*\(\)\s*=>\s*number/g, "")
+        .replace(/:\s*Array<\{[\s\S]*?\}>/g, "")
+        .replace(/:\s*\{\s*httpStatus:\s*number;[\s\S]*?mensagem:\s*string;\s*\}/g, "")
+        .replace(/:\s*number/g, "")
+        .replace(/:\s*boolean/g, "")
+        .replace(/:\s*string/g, "");
+
+      const trechoResilienciaJs = paraJs61([
+        extrairFn61(edge61, "calcularDelayBackoffMs"),
+        extrairFn61(edge61, "ehStatusTransitorio"),
+        extrairFn61(edge61, "classificarFalhaProvedor"),
+        "({ calcularDelayBackoffMs, ehStatusTransitorio, classificarFalhaProvedor });"
+      ].join("\n"));
+
+      const resFns = vm61.runInNewContext(trechoResilienciaJs, { Math, Array, Number });
+
+      const falha429Mascarado = resFns.classificarFalhaProvedor([
+        { modelo: "gemini-3.8-flash", status: 429 },
+        { modelo: "gemini-3.6-flash", status: 429 },
+        { modelo: "gemini-3.5-flash-lite", status: 429 },
+        { modelo: "gemini-3.1-flash-lite", status: 503 }
+      ]);
+      const falha503Puro = resFns.classificarFalhaProvedor([
+        { modelo: "gemini-3.8-flash", status: 503 },
+        { modelo: "gemini-3.6-flash", status: 503 }
+      ]);
+      const falha504Timeout = resFns.classificarFalhaProvedor([
+        { modelo: "gemini-3.8-flash", status: 504 },
+        { modelo: "gemini-3.5-flash-lite", status: 504 }
+      ]);
+
+      assert(
+        falha429Mascarado.httpStatus === 429 &&
+        falha429Mascarado.codigo === "RATE_LIMIT" &&
+        falha429Mascarado.retryAfterSec >= 10 &&
+        falha503Puro.httpStatus === 503 &&
+        falha503Puro.codigo === "OVERLOADED" &&
+        falha504Timeout.httpStatus === 504 &&
+        falha504Timeout.codigo === "TIMEOUT",
+        "ZenoResiliencia[Classificação 429 vs 503]: impede mascaramento de 429 por 503 final e classifica 503/504 corretamente"
+      );
+
+      const d0Min = resFns.calcularDelayBackoffMs(0, 400, 2000, () => 0);
+      const d0Max = resFns.calcularDelayBackoffMs(0, 400, 2000, () => 1);
+      const d2Cap = resFns.calcularDelayBackoffMs(4, 400, 1200, () => 1);
+      assert(
+        d0Min === 300 &&
+        d0Max === 500 &&
+        d2Cap === 1200 &&
+        resFns.ehStatusTransitorio(429) === true &&
+        resFns.ehStatusTransitorio(503) === true &&
+        resFns.ehStatusTransitorio(504) === true &&
+        resFns.ehStatusTransitorio(400) === false &&
+        resFns.ehStatusTransitorio(401) === false,
+        "ZenoResiliencia[Backoff & Jitter]: aplica crescimento exponencial com jitter limitado e detecta apenas status transitórios"
+      );
+
+      // 2. Contratos de backend (ErroProvedorIA, status HTTP real, aviso Groq ausente, cascata Groq ativa e log sem PII)
+      const html61 = fs61.readFileSync(path61.join(root61, "tributario.html"), "utf8");
+      assert(
+        edge61.includes("class ErroProvedorIA extends Error") &&
+        edge61.includes("if (err instanceof ErroProvedorIA)") &&
+        edge61.includes("retry_after: err.retryAfterSec") &&
+        edge61.includes("GROQ_API_KEY ausente; fallback multi-provedor desativado.") &&
+        edge61.includes("[parecer-ia] Cascata IA esgotada:") &&
+        edge61.includes("async function executarCascataGeminiTexto(") &&
+        !edge61.includes("llama-3.3-70b-versatile") &&
+        edge61.includes('"openai/gpt-oss-120b"') &&
+        edge61.includes('"openai/gpt-oss-20b"') &&
+        edge61.includes('"llama-3.1-8b-instant"') &&
+        edge61.includes('payloadGroq.reasoning_effort = "low"') &&
+        html61.includes("script/tributario_ia.js?v=20261221a"),
+        "ZenoResiliencia[Backend Contrato & Groq Ativo]: devolve HTTP real (429/503/504), fallback Groq atualizado (gpt-oss-120b/20b + llama-3.1-8b-instant), log sem PII e cache-buster em tributario.html"
+      );
+
+      // 3. Cliente: detecção de erro transitório, retry único com guard e zero innerHTML
+      let sintaxeClientOk = false;
+      try {
+        new vm61.Script(jsIa61, { filename: "tributario_ia.js" });
+        sintaxeClientOk = true;
+      } catch {
+        sintaxeClientOk = false;
+      }
+      assert(
+        sintaxeClientOk &&
+        !jsIa61.includes("innerHTML") &&
+        tribIa61.ehErroTransitorioIA({ status: 503, codigo: "OVERLOADED" }) === true &&
+        tribIa61.ehErroTransitorioIA({ status: 504, codigo: "TIMEOUT" }) === true &&
+        tribIa61.ehErroTransitorioIA({ status: 429, codigo: "RATE_LIMIT" }) === false &&
+        tribIa61.ehErroTransitorioIA({ status: 401, mensagem: "Sessão expirada" }) === false &&
+        tribIa61.ehErroTransitorioIA({ status: 400, mensagem: "Payload inválido" }) === false &&
+        jsIa61.includes("const maxTentativasTexto = 2;") &&
+        jsIa61.includes("extrairDetalhesErroInvoke") &&
+        jsIa61.includes("reconectando automaticamente (tentativa 2/2)"),
+        "ZenoResiliencia[Cliente Retry]: retry automático único apenas em 503/504 (nunca em 429/401/400), sintaxe válida e zero innerHTML"
+      );
+    }
+
     console.log("\n=================================================");
     console.log(`RESUMO DA SUÍTE DE TESTES:`);
     console.log(`   Total: ${totalTestes} | Passados: ${testesPassados} | Falhas: ${testesFalhados}`);
