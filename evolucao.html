@@ -8,8 +8,8 @@
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://dogyopoylekiqsahadlc.supabase.co wss://dogyopoylekiqsahadlc.supabase.co https://brasilapi.com.br https://olinda.bcb.gov.br https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self';">
 
-  <link rel="stylesheet" href="style/style.css?v=20261221a">
-  <link rel="stylesheet" href="style/evolucao.css?v=20261221a">
+  <link rel="stylesheet" href="style/style.css?v=20261221d">
+  <link rel="stylesheet" href="style/evolucao.css?v=20261221b">
   <link rel="icon" type="image/png" href="img/RITMO.png">
 
   <!-- Chart & Icons -->
@@ -141,7 +141,13 @@
     <!-- COLUNA DIREITA: GRÁFICO IMERSIVO -->
     <div class="direita card-premium reveal delay-3">
       <div class="chart-header">
-        <h3>Projeção de Longo Prazo</h3>
+        <div class="chart-header-top">
+          <h3>Projeção de Longo Prazo</h3>
+          <button type="button" id="btn_expandir_grafico_evolucao" class="btn-expandir-grafico" aria-label="Expandir gráfico em tela cheia">
+            <i data-lucide="maximize-2"></i>
+            <span>Expandir</span>
+          </button>
+        </div>
         <div class="chart-legend-custom">
           <div class="legend-item"><span class="dot sua-projecao"></span> Projeção</div>
           <div class="legend-item"><span class="dot cdi"></span> <span id="legenda_cdi_valor">CDI</span></div>
@@ -153,6 +159,29 @@
       </div>
     </div>
 
+  </div>
+
+  <!-- MODAL TELA CHEIA DO GRÁFICO (EXCLUSIVO MOBILE) -->
+  <div id="modal_grafico_evolucao_fullscreen" class="grafico-fullscreen-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="grafico_fullscreen_titulo">
+    <div class="grafico-fullscreen-card">
+      <div class="grafico-fullscreen-header">
+        <div>
+          <h3 id="grafico_fullscreen_titulo">Projeção de Longo Prazo</h3>
+          <div class="chart-legend-custom grafico-fullscreen-legend">
+            <div class="legend-item"><span class="dot sua-projecao"></span> Projeção</div>
+            <div class="legend-item"><span class="dot cdi"></span> <span id="legenda_cdi_fullscreen">CDI</span></div>
+            <div class="legend-item"><span class="dot ipca"></span> <span id="legenda_ipca_fullscreen">IPCA</span></div>
+          </div>
+        </div>
+        <button type="button" id="btn_fechar_grafico_fullscreen" class="btn-fechar-grafico-fullscreen" aria-label="Fechar gráfico expandido">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div class="grafico-fullscreen-body">
+        <canvas id="graficoEvolucaoFullscreen"></canvas>
+      </div>
+      <p class="grafico-fullscreen-dica">Dica: gire o celular na horizontal para visualizar o gráfico ainda maior.</p>
+    </div>
   </div>
 
   <!-- NAVEGAÇÃO ENTRE ETAPAS -->
@@ -168,7 +197,7 @@
   </div>
 </div>
 
-<script src="script/evolucao.js?v=20261215f"></script>
+<script src="script/evolucao.js?v=20261221b"></script>
 
 </body>
 

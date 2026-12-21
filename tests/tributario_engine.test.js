@@ -4283,6 +4283,10 @@
         patCss62.includes("flex-wrap: wrap;") &&
         famCss62.includes("@media (max-width: 1024px)") &&
         evoCss62.includes("min-height: 300px;") &&
+        /\.btn-expandir-grafico\s*\{\s*display:\s*none;/.test(evoCss62) &&
+        evoCss62.includes(".grafico-fullscreen-overlay.is-open:not([hidden])") &&
+        fs62.readFileSync(path62.join(root62, "evolucao.html"), "utf8").includes('id="btn_expandir_grafico_evolucao"') &&
+        fs62.readFileSync(path62.join(root62, "script/evolucao.js"), "utf8").includes("function abrirGraficoFullscreen()") &&
         tribCss62.includes("overflow-x: hidden;") &&
         tribCss62.includes(".apolice-metric-sub") &&
         tribCss62.includes(".comparativo-liquidez-grid") &&

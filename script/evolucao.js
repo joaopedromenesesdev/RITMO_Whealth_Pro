@@ -2,6 +2,8 @@
 // CONFIGURAÇÕES E ESTADO
 // =========================
 let grafico;
+let graficoFullscreen = null;
+let ultimoEstadoGrafico = null;
 
 let taxasMercado = {
   cdi: 0.0, // Fallback zerado por solicitação
@@ -15,6 +17,7 @@ window.onload = async function () {
   if (btnRecalcular) btnRecalcular.addEventListener("click", () => calcular());
   const btnResetar = document.getElementById("btn_resetar_evolucao");
   if (btnResetar) btnResetar.addEventListener("click", () => resetar());
+  inicializarGraficoFullscreen();
 
   // Puxa o total geral e os dados específicos
   const totalSalvo = sessionStorage.getItem("total_patrimonio");
@@ -383,19 +386,12 @@ function animateValue(id, start, end, duration, suffix = "") {
 // =========================
 // RENDERIZAÇÃO DO GRÁFICO
 // =========================
-function renderChart(labels, data, cdi, ipca) {
-  const ctx = document.getElementById("graficoEvolucao").getContext("2d");
-
-  // Gradient Background
+function criarConfigGraficoEvolucao(ctx, labels, data, cdi, ipca) {
   const gradient = ctx.createLinearGradient(0, 0, 0, 400);
   gradient.addColorStop(0, "rgba(29, 78, 216, 0.18)");
   gradient.addColorStop(1, "rgba(29, 78, 216, 0.0)");
 
-  if (grafico) {
-    grafico.destroy();
-  }
-
-  grafico = new Chart(ctx, {
+  return {
     type: "line",
     data: {
       labels: labels,
@@ -473,6 +469,90 @@ function renderChart(labels, data, cdi, ipca) {
           grid: { color: "rgba(0,0,0,0.05)" }
         }
       }
+    }
+  };
+}
+
+function renderChart(labels, data, cdi, ipca) {
+  ultimoEstadoGrafico = { labels, data, cdi, ipca };
+
+  const canvas = document.getElementById("graficoEvolucao");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+
+  if (grafico) {
+    grafico.destroy();
+  }
+
+  grafico = new Chart(ctx, criarConfigGraficoEvolucao(ctx, labels, data, cdi, ipca));
+
+  const modalFs = document.getElementById("modal_grafico_evolucao_fullscreen");
+  if (modalFs && modalFs.classList.contains("is-open") && !modalFs.hidden) {
+    renderizarGraficoFullscreen();
+  }
+}
+
+function renderizarGraficoFullscreen() {
+  if (!ultimoEstadoGrafico) return;
+  const canvasFs = document.getElementById("graficoEvolucaoFullscreen");
+  if (!canvasFs) return;
+
+  const legCdiOrigem = document.getElementById("legenda_cdi_valor");
+  const legIpcaOrigem = document.getElementById("legenda_ipca_valor");
+  const legCdiFs = document.getElementById("legenda_cdi_fullscreen");
+  const legIpcaFs = document.getElementById("legenda_ipca_fullscreen");
+  if (legCdiFs && legCdiOrigem) legCdiFs.textContent = legCdiOrigem.textContent;
+  if (legIpcaFs && legIpcaOrigem) legIpcaFs.textContent = legIpcaOrigem.textContent;
+
+  const ctxFs = canvasFs.getContext("2d");
+  if (graficoFullscreen) {
+    graficoFullscreen.destroy();
+  }
+  const { labels, data, cdi, ipca } = ultimoEstadoGrafico;
+  graficoFullscreen = new Chart(ctxFs, criarConfigGraficoEvolucao(ctxFs, labels, data, cdi, ipca));
+}
+
+function abrirGraficoFullscreen() {
+  const modalFs = document.getElementById("modal_grafico_evolucao_fullscreen");
+  if (!modalFs) return;
+  modalFs.hidden = false;
+  modalFs.classList.add("is-open");
+  document.body.style.overflow = "hidden";
+  requestAnimationFrame(() => renderizarGraficoFullscreen());
+}
+
+function fecharGraficoFullscreen() {
+  const modalFs = document.getElementById("modal_grafico_evolucao_fullscreen");
+  if (modalFs) {
+    modalFs.classList.remove("is-open");
+    modalFs.hidden = true;
+  }
+  if (graficoFullscreen) {
+    graficoFullscreen.destroy();
+    graficoFullscreen = null;
+  }
+  document.body.style.overflow = "";
+}
+
+function inicializarGraficoFullscreen() {
+  const btnExpandir = document.getElementById("btn_expandir_grafico_evolucao");
+  const btnFechar = document.getElementById("btn_fechar_grafico_fullscreen");
+  const modalFs = document.getElementById("modal_grafico_evolucao_fullscreen");
+
+  if (btnExpandir) {
+    btnExpandir.addEventListener("click", abrirGraficoFullscreen);
+  }
+  if (btnFechar) {
+    btnFechar.addEventListener("click", fecharGraficoFullscreen);
+  }
+  if (modalFs) {
+    modalFs.addEventListener("click", (e) => {
+      if (e.target === modalFs) fecharGraficoFullscreen();
+    });
+  }
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && modalFs && modalFs.classList.contains("is-open")) {
+      fecharGraficoFullscreen();
     }
   });
 }
