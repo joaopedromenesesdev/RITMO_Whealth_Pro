@@ -4,9 +4,10 @@ description: >-
   Fluxo estruturado para implementacao, alteracao ou remocao de funcionalidades
   no Whealth Planner Pro acionado via /feature, especialmente a partir de audios
   ou ditados enviados pelo app do Antigravity no celular. Sempre resume o que
-  entendeu do audio, gera um plano de implementacao estruturado no estilo /plan
-  (implementation_plan.md) e aguarda aprovacao explicita antes de editar
-  qualquer arquivo.
+  entendeu do audio, gera imagem mockup de preview visual (image-generator)
+  quando houver mudanca de UI, gera o plano de implementacao estruturado no
+  estilo /plan (implementation_plan.md) e aguarda aprovacao explicita antes de
+  editar qualquer arquivo.
 ---
 
 # ✨ Skill `/feature` — Novas Funcionalidades & Ajustes via Áudio + Plano
@@ -16,8 +17,9 @@ Use esta skill sempre que o usuário invocar `/feature` ou solicitar a criação
 > **Regra Inegociável (Opção B — Zero Surpresas):**
 > **NUNCA** edite nenhum arquivo do repositório antes de:
 > 1. Enviar no chat um **resumo curto do que você entendeu do áudio/pedido**;
-> 2. Gerar o **plano de implementação no estilo `/plan`** (artefato `implementation_plan.md` com pedido formal de aprovação); e
-> 3. Receber a **aprovação explícita do usuário** (`"aprovo"` ou clique em **Proceed**), **mesmo que a alteração toque em apenas 1 arquivo**.
+> 2. **Quando houver mudança visual de UI:** gerar uma **imagem mockup de preview** (`image-generator`) mostrando como a tela ficará;
+> 3. Gerar o **plano de implementação no estilo `/plan`** (artefato `implementation_plan.md` com a imagem embutida quando houver mudança de UI e pedido formal de aprovação); e
+> 4. Receber a **aprovação explícita do usuário** (`"aprovo"` ou clique em **Proceed**), **mesmo que a alteração toque em apenas 1 arquivo**.
 
 ---
 
@@ -38,7 +40,12 @@ Nesta etapa é **estritamente proibido** modificar arquivos do projeto ou execut
 - **Fase 3 (Architect Review):** Avalie a menor mudança limpa que entrega o pedido sem reescrever partes funcionais e mapeie riscos de regressão.
 - **Fase 4 (Security Review):** Carregue `client-security-gate` (`.agents/skills/client-security-gate/SKILL.md`). Se envolver banco, RLS, Auth ou Edge Functions, carregue também `supabase` + `supabase-postgres-best-practices` + `database-security` em modo **somente leitura**. Confirme aderência à CSP (`_headers` sem `unsafe-inline`), anti-XSS (zero `innerHTML` inseguro, zero handlers inline `on*=`) e zero segredos no cliente.
 
-### 3. Geração do Artefato de Plano (Estilo `/plan` — Fase 5)
+### 3. Preview Visual de UI em Imagem (Quando Houver Mudança de Interface)
+- Sempre que a feature ou ajuste alterar a aparência/layout da interface (UI), **antes** de finalizar o plano, invoque o subagente **`image-generator`** para criar uma **imagem mockup** mostrando como a tela ficará (fiel à identidade visual do **Ritmo Wealth Pro**: `#0a1b37`, `#16386b`, `#f1f5f9`, cards brancos limpos, e ao dispositivo alvo — celular, tablet ou desktop, usando eventual print enviado pelo usuário como referência).
+- Garanta que o arquivo da imagem gerada esteja no diretório de artefatos da conversa (`<appDataDir>\brain\<conversation-id>`) para incorporá-lo diretamente no `implementation_plan.md` via `![Preview da UI](/caminho/absoluto/da/imagem.png)`.
+- Se a feature for **puramente técnica/backend** (sem mudança visual em tela), dispense a geração de imagem.
+
+### 4. Geração do Artefato de Plano (Estilo `/plan` — Fase 5)
 Crie o artefato `implementation_plan.md` no diretório de artefatos da conversa usando `write_file` com `ArtifactMetadata`:
 - `UserFacing: true`
 - `RequestFeedback: true` *(habilita revisão e aprovação formal na interface do Antigravity)*
@@ -46,17 +53,18 @@ Crie o artefato `implementation_plan.md` no diretório de artefatos da conversa 
 
 O `implementation_plan.md` deve conter de forma direta e organizada:
 1. **Objetivo da Feature** (tradução técnica fiel do áudio).
-2. **Resumo das Fases 1 a 5 do Protocolo Brownfield**.
-3. **Arquivos Impactados** (cada arquivo com caminho clicável e o que será criado/alterado/removido).
-4. **Análise de Segurança & Não Regressão** (`client-security-gate`, CSP, RLS/Auth se aplicável).
-5. **Plano de Verificação** (novos testes em `tests/tributario_engine.test.js` + validação visual e F12 via `chrome-devtools`).
-6. **Pontos de Dúvida / Decisões** (se algum detalhe do áudio ficou aberto ou ambíguo).
+2. **Preview Visual (Mockup da UI)** *(quando houver mudança de interface, com a imagem gerada embutida)*.
+3. **Resumo das Fases 1 a 5 do Protocolo Brownfield**.
+4. **Arquivos Impactados** (cada arquivo com caminho clicável e o que será criado/alterado/removido).
+5. **Análise de Segurança & Não Regressão** (`client-security-gate`, CSP, RLS/Auth se aplicável).
+6. **Plano de Verificação** (novos testes em `tests/tributario_engine.test.js` + validação visual e F12 via `chrome-devtools`).
+7. **Pontos de Dúvida / Decisões** (se algum detalhe do áudio ficou aberto ou ambíguo).
 
-### 4. Mensagem no Chat (Resumo Curto do Áudio + Pausa Obrigatória)
+### 5. Mensagem no Chat (Resumo Curto do Áudio + Pausa Obrigatória)
 Logo após criar `implementation_plan.md`, envie no chat uma mensagem **curta e fácil de ler no celular** contendo:
 1. **O que entendi do seu áudio** (3 a 5 linhas objetivas em tópicos, para o usuário validar se o ditado não trocou nada).
-2. **Link para o plano** (`implementation_plan.md`) destacando apenas eventuais dúvidas que precisem de confirmação.
-3. **Pausa obrigatória (Gate Fase 5):** Pergunte se o entendimento e o plano estão corretos e aguarde **"aprovo"** (ou ajustes) antes de iniciar a Etapa B.
+2. **Link para o plano** (`implementation_plan.md`, indicando que o mockup visual já está embutido lá quando aplicável) destacando apenas eventuais dúvidas que precisem de confirmação.
+3. **Pausa obrigatória (Gate Fase 5):** Pergunte se o entendimento, o visual (quando aplicável) e o plano estão corretos e aguarde **"aprovo"** (ou ajustes) antes de iniciar a Etapa B.
 
 ---
 

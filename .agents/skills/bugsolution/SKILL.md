@@ -5,7 +5,9 @@ description: >-
   bugs ou falhas no Whealth Planner Pro acionado via /bugsolution (ou
   /BugSolution), especialmente a partir de prints e prompts curtos enviados pelo
   app do Antigravity no celular. Integra o Protocolo Brownfield (9 fases) com
-  autonomia controlada de ate 3 arquivos, testes obrigatorios e auditoria F12.
+  preview visual em imagem (image-generator) antes de editar quando houver
+  mudanca de UI, autonomia controlada de ate 3 arquivos para bugs tecnicos,
+  testes obrigatorios e auditoria F12.
 ---
 
 # 🛠️ Skill `/bugsolution` — Resolução Remota de Bugs (Print + Prompt)
@@ -41,13 +43,14 @@ Todas as 9 fases do [AGENTS.md](../../AGENTS.md) continuam obrigatórias, aprese
 - Avalie impacto em módulos vizinhos, compatibilidade com CSP (`_headers` sem `unsafe-inline`), proteção anti-XSS (zero `innerHTML` inseguro, zero handlers inline `on*=`) e zero segredos no cliente.
 - Conte com exatidão **quantos e quais arquivos** serão modificados.
 
-### Fase 5 — Migration Planner & Gate de Autonomia (`/bugsolution`)
-Aplique rigorosamente a regra de autonomia definida pelo usuário:
+### Fase 5 — Migration Planner, Preview Visual de UI & Gate de Autonomia (`/bugsolution`)
+Aplique rigorosamente as regras de autonomia e validação visual definidas pelo usuário:
 
-| Condição da Correção | Ação Obrigatória |
+| Tipo / Condição da Tarefa | Ação Obrigatória |
 | :--- | :--- |
-| **Até 3 arquivos** de frontend/lógica/testes **E NÃO** envolve SQL/migrations, Auth, RLS ou regras de segurança | **Executar direto** (avançar para a Fase 6 sem interromper o usuário). |
-| **Mais de 3 arquivos** **OU** envolve **SQL/migrations, Auth, RLS ou regras de segurança** | **PARAR obrigatoriamente** e pedir aprovação explícita (`"aprovo"`) enviando um resumo curto para celular: causa raiz, lista de arquivos e plano exato. |
+| **Mudança ou melhoria visual de UI** (ex.: redesenho de card, layout, popup, navbar, espaçamento, elemento visual novo/alterado a partir de print) | **NÃO editar código ainda.** Invocar o subagente **`image-generator`** para gerar uma **imagem mockup** mostrando como a tela ficará (respeitando o print enviado, o dispositivo alvo — mobile/tablet/desktop — e a identidade visual do **Ritmo Wealth Pro**: `#0a1b37`, `#16386b`, `#f1f5f9`, cards brancos limpos). Garantir a imagem no diretório de artefatos da conversa, exibi-la em um artefato visual (`ui_preview.md` com `UserFacing: true, RequestFeedback: true` contendo `![Preview da UI](/caminho/absoluto)` + resumo curto da mudança) e **PARAR obrigatoriamente** aguardando aprovação (`"aprovo"` ou **Proceed**) antes de ir para a Fase 6. |
+| **Bug técnico puro** (backend, cálculo, lógica JS, API, falha funcional **sem** mudança visual de UI) em **até 3 arquivos** **E NÃO** envolve SQL/migrations, Auth, RLS ou regras de segurança | **Não precisa gerar imagem.** **Executar direto** (avançar para a Fase 6 sem interromper o usuário). |
+| **Mais de 3 arquivos** **OU** envolve **SQL/migrations, Auth, RLS ou regras de segurança** | **PARAR obrigatoriamente** e pedir aprovação explícita (`"aprovo"`) enviando um resumo curto para celular: causa raiz, lista de arquivos e plano exato (incluindo a imagem mockup caso envolva mudança visual de UI). |
 
 ### Fase 6 — Development (Correção Cirúrgica)
 - Carregue `clean-code` (`.agents/skills/clean-code/SKILL.md`).
