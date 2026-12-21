@@ -383,24 +383,52 @@
    transform: translateX(-4px);
  }
 
- /* --- RESPONSIVIDADE NAVBAR --- */
- @media (max-width: 860px) {
+ /* --- RESPONSIVIDADE NAVBAR (TABLET & MOBILE — 2 LINHAS LIMPAS) --- */
+ @media (max-width: 1024px) {
    .navbar {
-     padding: 12px 18px;
-     justify-content: center;
-     gap: 12px;
+     display: grid;
+     grid-template-columns: minmax(0, 1fr) auto;
+     grid-template-rows: auto auto;
+     align-items: center;
+     padding: 12px 20px 10px;
+     gap: 10px 12px;
    }
 
    .logo {
-     width: 100%;
-     justify-content: center;
+     grid-column: 1;
+     grid-row: 1;
+     justify-self: start;
+     width: auto;
+     white-space: nowrap;
+     font-size: 17px;
+     letter-spacing: 1.4px;
+     gap: 6px;
+   }
+
+   .logo span {
+     font-size: 13px;
+     letter-spacing: 1.8px;
+   }
+
+   .nav-user-slot,
+   .navbar > .user-dropdown-wrap {
+     grid-column: 2;
+     grid-row: 1;
+     justify-self: end;
+     min-width: 0;
    }
 
    .menu {
-     justify-content: center;
-     overflow-x: auto;
+     grid-column: 1 / -1;
+     grid-row: 2;
+     justify-self: stretch;
+     width: 100%;
      max-width: 100%;
-     padding-bottom: 4px;
+     justify-content: center;
+     flex-wrap: wrap;
+     gap: 6px;
+     padding-top: 8px;
+     border-top: 1px solid rgba(255, 255, 255, 0.12);
    }
 
    .menu a {
@@ -1671,21 +1699,65 @@
 
  @media (max-width: 768px) {
    .navbar {
-     flex-direction: column;
-     padding: 12px 16px;
-     gap: 12px;
+     padding: 10px 14px 8px;
+     gap: 8px 10px;
+   }
+
+   .logo {
+     font-size: 15px;
+     letter-spacing: 1px;
+     gap: 5px;
+   }
+
+   .logo span {
+     font-size: 11.5px;
+     letter-spacing: 1.2px;
+   }
+
+   .user-dropdown-trigger {
+     padding: 4px 10px 4px 5px;
+     gap: 6px;
+     font-size: 12.5px;
+   }
+
+   .user-avatar-circle {
+     width: 26px;
+     height: 26px;
+     font-size: 10.5px;
+   }
+
+   .user-dropdown-name {
+     max-width: 82px;
+     font-size: 12px;
+   }
+
+   .badge-master {
+     font-size: 9.5px;
+     padding: 2px 6px;
    }
 
    .menu {
-     flex-wrap: wrap;
-     justify-content: center;
+     flex-wrap: nowrap;
+     justify-content: flex-start;
+     overflow-x: auto;
+     -webkit-overflow-scrolling: touch;
+     scrollbar-width: none;
      gap: 6px;
-     width: 100%;
+     padding: 8px 2px 2px;
+   }
+
+   .menu::-webkit-scrollbar {
+     display: none;
    }
 
    .menu a {
-     padding: 7px 14px;
-     font-size: 13px;
+     flex-shrink: 0;
+     padding: 6px 12px;
+     font-size: 12.5px;
+     min-height: 34px;
+     display: inline-flex;
+     align-items: center;
+     justify-content: center;
    }
 
    .wizard-stepper-bar {
@@ -1701,6 +1773,32 @@
 
    .stepper-step.active .stepper-label {
      display: inline;
+   }
+ }
+
+ @media (max-width: 480px) {
+   .navbar {
+     padding: 10px 12px 8px;
+     gap: 8px;
+   }
+
+   .logo {
+     font-size: 14px;
+     letter-spacing: 0.8px;
+     gap: 4px;
+   }
+
+   .logo span {
+     font-size: 10.5px;
+     letter-spacing: 0.9px;
+   }
+
+   .user-dropdown-name {
+     max-width: 64px;
+   }
+
+   .user-dropdown-menu {
+     width: min(240px, calc(100vw - 24px));
    }
  }
 
@@ -3720,17 +3818,6 @@ html {
     padding: 0 18px !important;
   }
 
-  .navbar {
-    padding: 12px 20px;
-    gap: 12px;
-  }
-
-  .menu {
-    gap: 6px;
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-
   .master-tabs-bar {
     padding: 10px 16px 0;
     overflow-x: auto;
@@ -3757,17 +3844,6 @@ html {
     max-width: 100% !important;
     padding: 0 12px !important;
     margin: 18px auto !important;
-  }
-
-  .navbar {
-    padding: 10px 14px;
-  }
-
-  .menu a {
-    min-height: 36px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
   }
 
   .btn-limpar {
