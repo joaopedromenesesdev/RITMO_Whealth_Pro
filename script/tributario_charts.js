@@ -992,42 +992,62 @@
         } catch (_) {}
       }
 
+      const ehPdfExporting = Boolean(
+        typeof document !== 'undefined' &&
+        document.body &&
+        document.body.classList &&
+        typeof document.body.classList.contains === 'function' &&
+        document.body.classList.contains('pdf-exporting')
+      );
+      const ehMobile = typeof window !== 'undefined' && Number(window.innerWidth) <= 768 && !ehPdfExporting;
+      const labelProjecaoMobile = anosProjecao > 0 ? `Em ${anosProjecao} anos` : 'Futuro';
+
       const ctx = canvas.getContext('2d');
       this.instancias[canvasId] = new Chart(ctx, {
         type: 'bar',
         data: {
-          labels: ['Cenário Atual', labelProjecao],
+          labels: ['Cenário Atual', ehMobile ? labelProjecaoMobile : labelProjecao],
           datasets: [
             {
               label: 'Prejuízo Tributário (R$)',
               data: [prejuizoAtual, prejuizoProjetado],
               backgroundColor: ['#ef4444', '#dc2626'],
               borderRadius: 6,
-              barPercentage: 0.55,
-              categoryPercentage: 0.7
+              barPercentage: ehMobile ? 0.72 : 0.55,
+              categoryPercentage: ehMobile ? 0.78 : 0.7
             }
           ]
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
+          layout: ehMobile ? { padding: { top: 40, right: 6, left: 6, bottom: 0 } } : {},
           scales: {
             y: {
               beginAtZero: true,
               grid: { color: 'rgba(0, 0, 0, 0.05)' },
               ticks: {
+                maxTicksLimit: ehMobile ? 5 : undefined,
                 callback: (val) => {
                   const num = Number(val) || 0;
+                  if (ehMobile) {
+                    if (num >= 1000000) return (num / 1000000).toFixed(1).replace('.', ',') + 'M';
+                    if (num >= 1000) return Math.round(num / 1000) + 'k';
+                    return '0';
+                  }
                   if (num >= 1000000) return 'R$ ' + (num / 1000000).toFixed(1).replace('.', ',') + 'M';
                   if (num >= 1000) return 'R$ ' + (num / 1000).toFixed(0) + 'k';
                   return 'R$ ' + num;
                 },
-                font: { size: 11, family: 'Outfit' }
+                font: { size: ehMobile ? 10.5 : 11, family: 'Outfit' }
               }
             },
             x: {
               grid: { display: false },
               ticks: {
+                maxRotation: ehMobile ? 0 : undefined,
+                minRotation: ehMobile ? 0 : undefined,
+                autoSkip: false,
                 font: { size: 12, weight: '700', family: 'Outfit' },
                 color: '#0a1b37'
               }
@@ -1049,18 +1069,49 @@
                 }
               }
             },
-            datalabels: {
-              color: '#ffffff',
-              anchor: 'center',
-              align: 'center',
-              textAlign: 'center',
-              font: { family: 'Outfit', weight: '700', size: 11 },
-              formatter: (val, ctx) => {
-                if (Number(val) <= 0) return '';
-                const eq = ctx.dataIndex === 0 ? eqAtual : eqProjetada;
-                return [eq.valorCompacto, `(${eq.curto})`];
+            datalabels: ehMobile
+              ? {
+                labels: {
+                  valor: {
+                    anchor: 'end',
+                    align: 'top',
+                    offset: 15,
+                    clamp: false,
+                    color: (ctx) => ctx.dataIndex === 0 ? '#ef4444' : '#dc2626',
+                    font: { family: 'Outfit', weight: '800', size: 12 },
+                    formatter: (val, ctx) => {
+                      if (Number(val) <= 0) return '';
+                      const eq = ctx.dataIndex === 0 ? eqAtual : eqProjetada;
+                      return eq.valorCompacto;
+                    }
+                  },
+                  equiv: {
+                    anchor: 'end',
+                    align: 'top',
+                    offset: 2,
+                    clamp: false,
+                    color: '#64748b',
+                    font: { family: 'Outfit', weight: '600', size: 9.5 },
+                    formatter: (val, ctx) => {
+                      if (Number(val) <= 0) return '';
+                      const eq = ctx.dataIndex === 0 ? eqAtual : eqProjetada;
+                      return eq.curto;
+                    }
+                  }
+                }
               }
-            }
+              : {
+                color: '#ffffff',
+                anchor: 'center',
+                align: 'center',
+                textAlign: 'center',
+                font: { family: 'Outfit', weight: '700', size: 11 },
+                formatter: (val, ctx) => {
+                  if (Number(val) <= 0) return '';
+                  const eq = ctx.dataIndex === 0 ? eqAtual : eqProjetada;
+                  return [eq.valorCompacto, `(${eq.curto})`];
+                }
+              }
           }
         }
       });
