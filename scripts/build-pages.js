@@ -8,6 +8,7 @@ const DIST_DIR = path.join(ROOT_DIR, 'dist');
 
 const PUBLIC_ASSET_DIRS = ['style', 'css', 'script', 'img'];
 const REQUIRED_ASSET_DIRS = new Set(['style', 'script', 'img']);
+const PUBLIC_PWA_ROOT_FILES = ['manifest.webmanifest', 'sw.js'];
 const EXCLUDED_ROOT_HTML = new Set(['run_tests.html']);
 const IGNORED_OS_FILES = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini']);
 
@@ -109,6 +110,16 @@ function copyPublicAssetDirs(copiedFiles) {
   }
 }
 
+function copyPwaRootFiles(copiedFiles) {
+  for (const fileName of PUBLIC_PWA_ROOT_FILES) {
+    const filePath = path.join(ROOT_DIR, fileName);
+    if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+      throw new Error(`Arquivo PWA obrigatório não encontrado na raiz: ${fileName}`);
+    }
+    copyFileSafely(filePath, fileName, copiedFiles);
+  }
+}
+
 function copyCloudflareHeaders(copiedFiles) {
   const headersPath = path.join(ROOT_DIR, '_headers');
   if (fs.existsSync(headersPath) && fs.statSync(headersPath).isFile()) {
@@ -172,9 +183,9 @@ function validateDistOutput() {
     assertSafeOutputPath(relPath);
   }
 
-  for (const requiredHtml of ['index.html', 'login.html', '404.html']) {
-    if (!outputFiles.includes(requiredHtml)) {
-      throw new Error(`Tela obrigatória ausente em dist/: ${requiredHtml}`);
+  for (const requiredFile of ['index.html', 'login.html', 'offline.html', '404.html', 'manifest.webmanifest', 'sw.js']) {
+    if (!outputFiles.includes(requiredFile)) {
+      throw new Error(`Arquivo obrigatório ausente em dist/: ${requiredFile}`);
     }
   }
 
@@ -186,6 +197,7 @@ function buildPages() {
 
   cleanAndCreateDist(DIST_DIR);
   copyPublicHtmlFiles(copiedFiles);
+  copyPwaRootFiles(copiedFiles);
   copyPublicAssetDirs(copiedFiles);
   const headersIncluded = copyCloudflareHeaders(copiedFiles);
   writeNotFoundPage(copiedFiles);

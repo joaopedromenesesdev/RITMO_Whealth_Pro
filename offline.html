@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Sem conexão — Ritmo Wealth Pro</title>
+  <meta name="theme-color" content="#071226">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Ritmo Wealth">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta http-equiv="Content-Security-Policy"
+    content="default-src 'self' data: blob:; script-src 'self' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://dogyopoylekiqsahadlc.supabase.co wss://dogyopoylekiqsahadlc.supabase.co https://brasilapi.com.br https://olinda.bcb.gov.br https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self';">
+
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="img/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="img/icons/apple-touch-icon-180.png">
+
+  <style>
+    :root {
+      --primary-dark: #071226;
+      --primary: #0a1b37;
+      --secondary: #16386b;
+      --gold: #b5945b;
+      --bg: #f1f5f9;
+      --text-main: #0a1b37;
+      --text-muted: #64748b;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    .offline-header {
+      background: linear-gradient(90deg, var(--primary-dark) 0%, var(--primary) 52%, var(--secondary) 100%);
+      color: #ffffff;
+      padding: calc(16px + env(safe-area-inset-top, 0px)) 20px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 4px 16px rgba(7, 18, 38, 0.14);
+    }
+
+    .offline-brand {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 1px;
+    }
+
+    .offline-brand span {
+      font-weight: 400;
+      color: #e2cfa4;
+      font-size: 12px;
+      letter-spacing: 1.6px;
+      text-transform: uppercase;
+      margin-left: 4px;
+    }
+
+    .offline-badge {
+      font-size: 11px;
+      font-weight: 600;
+      color: #e2e8f0;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      padding: 4px 10px;
+      border-radius: 9999px;
+    }
+
+    .offline-main {
+      flex: 1;
+      display: grid;
+      place-items: center;
+      padding: 24px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .offline-card {
+      width: 100%;
+      max-width: 400px;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 20px;
+      padding: 32px 24px;
+      text-align: center;
+      box-shadow: 0 12px 32px rgba(7, 18, 38, 0.08);
+    }
+
+    .offline-icon-wrap {
+      width: 64px;
+      height: 64px;
+      margin: 0 auto 18px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, rgba(10, 27, 55, 0.08), rgba(181, 148, 91, 0.18));
+      display: grid;
+      place-items: center;
+      color: var(--primary);
+    }
+
+    .offline-card h1 {
+      margin: 0 0 10px;
+      font-size: 21px;
+      font-weight: 700;
+      color: var(--primary);
+    }
+
+    .offline-card p {
+      margin: 0 0 24px;
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--text-muted);
+    }
+
+    .offline-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .offline-btn-primary {
+      width: 100%;
+      min-height: 44px;
+      border: none;
+      border-radius: 12px;
+      background: var(--primary);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s ease, transform 0.15s ease;
+    }
+
+    .offline-btn-primary:hover {
+      background: var(--secondary);
+    }
+
+    .offline-btn-primary:active {
+      transform: scale(0.99);
+    }
+
+    .offline-btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      min-height: 42px;
+      border-radius: 12px;
+      border: 1px solid #cbd5e1;
+      color: var(--primary);
+      text-decoration: none;
+      font-size: 13.5px;
+      font-weight: 600;
+    }
+  </style>
+  <script src="script/pwa.js?v=20261224a" defer></script>
+</head>
+
+<body>
+  <header class="offline-header">
+    <div class="offline-brand">Ritmo <span>Wealth Pro</span></div>
+    <span class="offline-badge">Modo Offline</span>
+  </header>
+
+  <main class="offline-main">
+    <section class="offline-card" aria-labelledby="offline-title">
+      <div class="offline-icon-wrap" aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="2" y1="2" x2="22" y2="22"></line>
+          <path d="M8.5 16.5a5 5 0 0 1 7 0"></path>
+          <path d="M2 8.82a15 15 0 0 1 4.17-2.65"></path>
+          <path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"></path>
+          <path d="M16.85 11.25a10 10 0 0 1 2.22 1.68"></path>
+          <path d="M5 13a10 10 0 0 1 5.24-2.76"></path>
+          <line x1="12" y1="20" x2="12.01" y2="20"></line>
+        </svg>
+      </div>
+      <h1 id="offline-title">Você está sem conexão</h1>
+      <p>Reconecte-se à internet para sincronizar seus planejamentos patrimoniais e acessar todas as simulações com segurança.</p>
+      <div class="offline-actions">
+        <button type="button" id="btn_offline_retry" class="offline-btn-primary">Tentar Novamente</button>
+        <a href="index.html" class="offline-btn-secondary">Voltar ao Início</a>
+      </div>
+    </section>
+  </main>
+</body>
+
+</html>

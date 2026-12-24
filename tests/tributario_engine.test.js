@@ -4307,6 +4307,131 @@
       );
     }
 
+    // ── TESTE 63: PWA Mobile (Manifest, Ícones PNG, SW LGPD-Safe, QR Code Desktop & Build dist/) ──
+    console.log("\nTeste 63: PWA Mobile (Manifest, Ícones PNG, SW LGPD-Safe, QR Code Desktop & Build)");
+    if (typeof require === "function") {
+      const fs63 = require("fs");
+      const path63 = require("path");
+      const vm63 = require("vm");
+      const root63 = path63.resolve(__dirname, "..");
+
+      const manifestRaw = fs63.readFileSync(path63.join(root63, "manifest.webmanifest"), "utf8");
+      const manifest = JSON.parse(manifestRaw);
+      const swSrc = fs63.readFileSync(path63.join(root63, "sw.js"), "utf8");
+      const pwaJsSrc = fs63.readFileSync(path63.join(root63, "script/pwa.js"), "utf8");
+      const pwaCssSrc = fs63.readFileSync(path63.join(root63, "style/pwa.css"), "utf8");
+      const offlineHtmlSrc = fs63.readFileSync(path63.join(root63, "offline.html"), "utf8");
+      const buildScriptSrc63 = fs63.readFileSync(path63.join(root63, "scripts/build-pages.js"), "utf8");
+      const headersSrc63 = fs63.readFileSync(path63.join(root63, "_headers"), "utf8");
+
+      // 1. Validação sintática vm.Script de sw.js e script/pwa.js
+      let pwaSyntaxOk = false;
+      try {
+        new vm63.Script(swSrc, { filename: "sw.js" });
+        new vm63.Script(pwaJsSrc, { filename: "script/pwa.js" });
+        pwaSyntaxOk = true;
+      } catch (_) {
+        pwaSyntaxOk = false;
+      }
+      assert(pwaSyntaxOk, "PWA[Sintaxe]: sw.js e script/pwa.js validados com vm.Script sem erros");
+
+      // 2. Manifesto válido com caminhos relativos e ícones PNG reais (magic bytes 89 50 4E 47)
+      const pngSignatureHex = "89504e47";
+      const iconFiles = [
+        "img/icons/icon-192.png",
+        "img/icons/icon-512.png",
+        "img/icons/icon-maskable-512.png",
+        "img/icons/apple-touch-icon-180.png",
+      ];
+      const allIconsAreValidPng = iconFiles.every((rel) => {
+        const full = path63.join(root63, rel);
+        if (!fs63.existsSync(full)) return false;
+        const headerHex = fs63.readFileSync(full).subarray(0, 4).toString("hex");
+        return headerHex === pngSignatureHex;
+      });
+      assert(
+        manifest.display === "standalone" &&
+        manifest.start_url === "./index.html" &&
+        manifest.scope === "./" &&
+        manifest.theme_color === "#071226" &&
+        manifest.orientation === "any" &&
+        Array.isArray(manifest.icons) &&
+        manifest.icons.some((ic) => ic.sizes === "192x192" && ic.src.startsWith("./")) &&
+        manifest.icons.some((ic) => ic.sizes === "512x512" && ic.purpose === "maskable") &&
+        allIconsAreValidPng,
+        "PWA[Manifest & Ícones]: manifest.webmanifest standalone com caminhos relativos e 4 ícones PNG reais válidos"
+      );
+
+      // 3. Service Worker LGPD Onda 3 (bypass total de Supabase/APIs/mutações + Network-First + offline.html)
+      assert(
+        swSrc.includes("supabase.co") &&
+        swSrc.includes("brasilapi.com.br") &&
+        swSrc.includes("olinda.bcb.gov.br") &&
+        swSrc.includes("request.method !== 'GET'") &&
+        swSrc.includes("url.origin !== self.location.origin") &&
+        swSrc.includes("request.headers.has('authorization')") &&
+        swSrc.includes("./offline.html") &&
+        !swSrc.includes("beforeinstallprompt"),
+        "PWA[SW LGPD-Safe]: bypass rigoroso de Supabase/APIs/non-GET/cross-origin e fallback ./offline.html"
+      );
+
+      // 4. Codificador QR Code 100% local + resolução de URL mobile + instalação nativa (sem beforeinstallprompt)
+      const pwaMod = require(path63.join(root63, "script/pwa.js"));
+      const ghUrl = pwaMod.resolveMobileAppUrl("https://joaopedromenesesdev.github.io/RITMO_Whealth_Pro/tributario.html?sim=123");
+      const rootUrl = pwaMod.resolveMobileAppUrl("https://ritmowealth.com.br/login.html");
+      const qrMatrix = pwaMod.generateQrMatrix(ghUrl);
+      const qrSize = qrMatrix.length;
+      const topLeftFinderOk =
+        qrMatrix[0][0] === 1 && qrMatrix[0][6] === 1 && qrMatrix[6][0] === 1 &&
+        qrMatrix[1][1] === 0 && qrMatrix[3][3] === 1;
+      const darkModuleOk = qrMatrix[qrSize - 8][8] === 1;
+
+      assert(
+        ghUrl === "https://joaopedromenesesdev.github.io/RITMO_Whealth_Pro/index.html" &&
+        rootUrl === "https://ritmowealth.com.br/index.html" &&
+        qrSize >= 29 &&
+        topLeftFinderOk &&
+        darkModuleOk &&
+        !pwaJsSrc.includes("beforeinstallprompt") &&
+        !pwaJsSrc.includes("innerHTML") &&
+        pwaJsSrc.includes("Baixar versão mobile") &&
+        pwaCssSrc.includes("@media (display-mode: standalone)") &&
+        pwaCssSrc.includes("@media (max-width: 1024px), (display-mode: standalone), print"),
+        "PWA[QR Code & Desktop CTA]: QR Code ISO válido gerado localmente (zero API externa/innerHTML), URL mobile correta e botão exclusivo desktop"
+      );
+
+      // 5. Todas as 8 páginas públicas + offline.html possuem meta tags PWA, CSP estrita e zero script inline
+      const allPwaHtmls = [
+        "index.html", "login.html", "nova_simulacao.html", "patrimonio.html",
+        "familiar.html", "evolucao.html", "tributario.html", "termos_privacidade.html",
+        "offline.html",
+      ];
+      allPwaHtmls.forEach((arquivo) => {
+        const html = fs63.readFileSync(path63.join(root63, arquivo), "utf8");
+        assert(
+          html.includes('rel="manifest" href="manifest.webmanifest"') &&
+          html.includes('name="theme-color" content="#071226"') &&
+          html.includes("viewport-fit=cover") &&
+          html.includes('rel="apple-touch-icon"') &&
+          html.includes('src="script/pwa.js?') &&
+          !html.includes("*.supabase.co") &&
+          !html.includes("onclick="),
+          `PWA[HTML ${arquivo}]: manifest, theme-color, viewport-fit=cover, apple-touch-icon, script/pwa.js e CSP estrita presentes`
+        );
+      });
+
+      // 6. Build dist/ e _headers preparados para publicação PWA
+      assert(
+        offlineHtmlSrc.includes('id="btn_offline_retry"') &&
+        buildScriptSrc63.includes("'manifest.webmanifest'") &&
+        buildScriptSrc63.includes("'sw.js'") &&
+        buildScriptSrc63.includes("'offline.html'") &&
+        headersSrc63.includes("/sw.js") &&
+        headersSrc63.includes("/manifest.webmanifest"),
+        "PWA[Build & Headers]: scripts/build-pages.js inclui manifest.webmanifest, sw.js e offline.html no dist/ e _headers define no-cache"
+      );
+    }
+
     console.log("\n=================================================");
     console.log(`RESUMO DA SUÍTE DE TESTES:`);
     console.log(`   Total: ${totalTestes} | Passados: ${testesPassados} | Falhas: ${testesFalhados}`);

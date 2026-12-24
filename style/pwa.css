@@ -1,0 +1,250 @@
+/* ══════════════════════════════════════════════════════════════
+   PWA STANDALONE POLISH & BOTÃO DESKTOP "BAIXAR VERSÃO MOBILE"
+   Isolado para não alterar nenhum layout existente no desktop.
+   ══════════════════════════════════════════════════════════════ */
+
+/* Safe-area e ergonomia nativa exclusivamente em modo PWA instalado */
+@media (display-mode: standalone) {
+  html,
+  body {
+    overscroll-behavior-y: contain;
+  }
+
+  .navbar {
+    padding-top: calc(10px + env(safe-area-inset-top, 0px));
+  }
+
+  body {
+    padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .login-wrapper {
+    padding-top: calc(24px + env(safe-area-inset-top, 0px));
+    padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Botão discreto no canto inferior esquerdo (exclusivo Desktop Web) */
+.pwa-mobile-cta-wrapper {
+  position: fixed;
+  bottom: 26px;
+  left: 26px;
+  z-index: 995;
+}
+
+.pwa-mobile-cta-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 9999px;
+  background: rgba(10, 27, 55, 0.94);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 10px 25px -5px rgba(7, 18, 38, 0.28);
+  font-family: 'Outfit', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.pwa-mobile-cta-trigger:hover {
+  background: #16386b;
+  transform: translateY(-2px);
+  border-color: rgba(255, 255, 255, 0.28);
+  box-shadow: 0 14px 30px -4px rgba(7, 18, 38, 0.36);
+}
+
+.pwa-mobile-cta-trigger:active {
+  transform: translateY(0);
+}
+
+.pwa-mobile-cta-icon {
+  width: 15px;
+  height: 15px;
+  color: #e2cfa4;
+  flex-shrink: 0;
+}
+
+/* Modal de QR Code e Link Mobile */
+.pwa-qr-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  background: rgba(7, 18, 38, 0.62);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.pwa-qr-overlay[hidden] {
+  display: none;
+}
+
+.pwa-qr-modal {
+  width: 100%;
+  max-width: 430px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 20px;
+  box-shadow: 0 24px 54px rgba(7, 18, 38, 0.26);
+  overflow: hidden;
+  font-family: 'Outfit', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  color: #0a1b37;
+}
+
+.pwa-qr-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 22px 16px;
+  background: linear-gradient(90deg, #071226 0%, #0a1b37 55%, #16386b 100%);
+  color: #ffffff;
+}
+
+.pwa-qr-title-wrap h3 {
+  margin: 0 0 4px;
+  font-size: 17px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.pwa-qr-title-wrap p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #cbd5e1;
+}
+
+.pwa-qr-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  font-size: 20px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease;
+}
+
+.pwa-qr-close:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.pwa-qr-body {
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.pwa-qr-box {
+  width: 216px;
+  height: 216px;
+  padding: 12px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  box-shadow: 0 6px 18px rgba(7, 18, 38, 0.06);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pwa-qr-box svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.pwa-qr-link-row {
+  width: 100%;
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.pwa-qr-link-input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #0a1b37;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.pwa-qr-copy-btn {
+  padding: 0 14px;
+  border: none;
+  border-radius: 10px;
+  background: #0a1b37;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.pwa-qr-copy-btn:hover {
+  background: #16386b;
+}
+
+.pwa-qr-copy-btn.is-copied {
+  background: #059669;
+}
+
+.pwa-qr-steps {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.pwa-qr-step-card {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 10px 12px;
+  text-align: left;
+}
+
+.pwa-qr-step-card strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: #0a1b37;
+  margin-bottom: 4px;
+}
+
+.pwa-qr-step-card span {
+  display: block;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: #475569;
+}
+
+/* Nunca exibir no celular, tablet, modo PWA instalado ou impressão */
+@media (max-width: 1024px), (display-mode: standalone), print {
+  .pwa-mobile-cta-wrapper,
+  .pwa-qr-overlay {
+    display: none !important;
+  }
+}
